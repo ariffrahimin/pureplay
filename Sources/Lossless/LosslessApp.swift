@@ -1,0 +1,61 @@
+import AppKit
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Needed when launched as a bare executable (`swift run`) rather than from the .app bundle.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Files opened from Finder ("Open With", or dropped on the Dock icon).
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Task { @MainActor in PlayerModel.shared.add(urls: urls, playFirst: true) }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
+
+@main
+struct LosslessApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @StateObject private var model = PlayerModel.shared
+
+    var body: some Scene {
+        Window("Lossless", id: "main") {
+            ContentView()
+                .environmentObject(model)
+                .frame(minWidth: 760, minHeight: 480)
+        }
+        .defaultSize(width: 980, height: 640)
+        .commands { PlayerCommands(model: model) }
+    }
+}
+
+struct PlayerCommands: Commands {
+    @ObservedObject var model: PlayerModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Add Music…") { model.presentOpenPanel() }
+                .keyboardShortcut("o")
+        }
+        CommandMenu("Playback") {
+            Button(model.isPlaying ? "Pause" : "Play") { model.togglePlayPause() }
+                .keyboardShortcut(.space, modifiers: [])
+            Button("Next Track") { model.next() }
+                .keyboardShortcut(.rightArrow)
+            Button("Previous Track") { model.previous() }
+                .keyboardShortcut(.leftArrow)
+            Divider()
+            Picker("Repeat", selection: $model.repeatMode) {
+                ForEach(PlayerModel.RepeatMode.allCases) { Text($0.rawValue).tag($0) }
+            }
+            Toggle("Gapless Playback", isOn: $model.gapless)
+            Toggle("Match Output Sample Rate", isOn: $model.matchSampleRate)
+            Divider()
+            Button("Clear Queue") { model.clear() }
+                .keyboardShortcut(.delete, modifiers: [.command, .shift])
+        }
+    }
+}

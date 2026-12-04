@@ -1,0 +1,68 @@
+# Lossless
+
+A small native macOS music player for lossless audio: FLAC, ALAC, WAV and AIFF (MP3/AAC also play).
+SwiftUI + AVAudioEngine, no third-party dependencies.
+
+## Features
+
+- **Plays at the file's own sample rate.** Before each track starts, the output device is switched to that track's sample rate, so a 24/96 FLAC reaches the DAC at 96 kHz instead of being converted to whatever rate macOS was set to. If the device can't run at that rate, the player uses the highest rate the device supports, picking an exact multiple of the file's rate when it can (44.1 → 88.2). The window warns you when the audio is still being converted. You can turn this off from the toolbar or the Playback menu.
+- **Gapless playback.** About 8 seconds before a track ends, the next one is lined up to start the instant the current one finishes, so live albums and continuous mixes have no silence between tracks. This needs both files to share a sample rate and channel count. When they don't (e.g. 44.1 kHz → 96 kHz), the player stops briefly and switches the device rate first. You can turn this off in the Playback menu.
+- Reads FLAC tags (Vorbis comments) and embedded cover art directly, and uses AVFoundation tags for other formats.
+- Shows each track's format (e.g. `FLAC · 24-bit · 96 kHz · Stereo`) and which output device is playing it.
+- A queue you can fill by dropping files or whole folders on the window, with ⌘O, or with Finder's "Open With". Folders are sorted by disc and then track number.
+- Media keys and Control Center / Now Playing, repeat off/all/one, seeking, volume.
+
+## Build & run
+
+Requires macOS 14+ and the Swift toolchain (the Xcode Command Line Tools are enough).
+
+```bash
+./scripts/bundle.sh                 # -> build/Lossless.app (ad-hoc signed)
+open build/Lossless.app
+cp -R build/Lossless.app /Applications/   # optional
+```
+
+`swift run Lossless` also works for quick iteration.
+
+### Probe tool
+
+`lossless-probe` prints what the player reads from a file and can play it without opening a window:
+
+```bash
+swift run lossless-probe ~/Music/track.flac
+swift run lossless-probe ~/Music/track.flac --play 5 --volume 0 --seek 60
+swift run lossless-probe a.flac --next b.flac --play 16 --seek 170 --volume 0   # check the a→b transition
+```
+
+## Shortcuts
+
+| Key | Action |
+| --- | --- |
+| Space | Play / Pause |
+| ⌘→ / ⌘← | Next / Previous |
+| ⌘O | Add music |
+| ⌫ | Remove selected from queue |
+| ⇧⌘⌫ | Clear queue |
+
+## Notes on bit-perfect output
+
+- Keep the app volume at maximum and use the system or DAC volume. Any lower app volume scales the samples.
+- Bluetooth headphones always re-encode the audio, and most only run at 44.1/48 kHz. For true lossless playback, use a wired or USB DAC.
+- Samples go through AVAudioEngine as 32-bit float. That holds 24-bit audio without loss, but the player doesn't take exclusive control of the device ("hog mode"), so other apps can still play sound at the same time.
+
+## Layout
+
+```
+Sources/LosslessCore/   FLAC parser, Track loading, PlaybackEngine, OutputDevice (Core Audio)
+Sources/Lossless/       SwiftUI app: PlayerModel, views, menu commands
+Sources/lossless-probe/ CLI for inspecting files and headless playback
+Resources/Info.plist    Bundle info and file associations
+scripts/bundle.sh       Builds build/Lossless.app
+```
+
+## Roadmap ideas
+
+- Hog mode / integer output formats
+- A persistent library with album grid and search
+- ReplayGain
+- App icon
