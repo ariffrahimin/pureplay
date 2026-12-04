@@ -22,6 +22,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# hdiutil occasionally fails with "Resource busy" on CI machines; retry a few times.
+retry() {
+    local attempt
+    for attempt in 1 2 3 4 5; do
+        "$@" && return 0
+        echo "  $1 failed (attempt $attempt), retrying…" >&2
+        sleep $((attempt * 2))
+    done
+    return 1
+}
+
 STAGING="$WORK/$VOLUME"
 mkdir -p "$STAGING"
 cp -R "$APP" "$STAGING/"
@@ -41,20 +52,20 @@ NOTE
 
 # Build read-write first so the volume can get PurePlay's icon, then compress.
 RW="$WORK/rw.dmg"
-hdiutil create -quiet -volname "$VOLUME" -srcfolder "$STAGING" -fs HFS+ -format UDRW -ov "$RW"
+retry hdiutil create -quiet -volname "$VOLUME" -srcfolder "$STAGING" -fs HFS+ -format UDRW -ov "$RW"
 
 if [[ -f Resources/AppIcon.icns ]] && command -v SetFile >/dev/null; then
     MOUNT="$WORK/mount"
     mkdir -p "$MOUNT"
-    hdiutil attach "$RW" -quiet -nobrowse -noautoopen -mountpoint "$MOUNT"
+    retry hdiutil attach "$RW" -quiet -nobrowse -noautoopen -mountpoint "$MOUNT"
     cp Resources/AppIcon.icns "$MOUNT/.VolumeIcon.icns"
     SetFile -a C "$MOUNT"
-    hdiutil detach "$MOUNT" -quiet
+    retry hdiutil detach "$MOUNT" -quiet
     MOUNT=""
 fi
 
 rm -f "$DMG"
-hdiutil convert -quiet "$RW" -format UDZO -imagekey zlib-level=9 -o "$DMG"
+retry hdiutil convert -quiet "$RW" -format UDZO -imagekey zlib-level=9 -o "$DMG"
 hdiutil verify -quiet "$DMG"
 
 echo "Built $DMG ($(du -h "$DMG" | cut -f1 | xargs))"
