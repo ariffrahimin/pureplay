@@ -25,6 +25,17 @@ cp -R build/PurePlay.app /Applications/   # optional
 
 `swift run PurePlay` also works for quick iteration.
 
+### App icon
+
+Generate square, full-bleed artwork (1024×1024 or larger, no rounded corners), then:
+
+```bash
+./scripts/make-icon.sh ~/Downloads/artwork.png   # -> Resources/AppIcon.png + AppIcon.icns
+./scripts/bundle.sh
+```
+
+The script crops the artwork to the macOS rounded-square shape and adds the shadow, so the artwork itself should be a plain square.
+
 ### Probe tool
 
 `pureplay-probe` prints what the player reads from a file and can play it without opening a window:
@@ -71,4 +82,3 @@ docs/                   Google Drive setup guide
 - Hog mode / integer output formats
 - A persistent library with album grid and search
 - ReplayGain
-- App icon
