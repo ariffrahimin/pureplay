@@ -17,12 +17,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct LosslessApp: App {
+struct PurePlayApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = PlayerModel.shared
 
     var body: some Scene {
-        Window("Lossless", id: "main") {
+        Window("PurePlay", id: "main") {
             ContentView()
                 .environmentObject(model)
                 .frame(minWidth: 760, minHeight: 480)

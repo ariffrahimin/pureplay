@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>Lossless</string>
+    <string>PurePlay</string>
     <key>CFBundleDisplayName</key>
-    <string>Lossless</string>
+    <string>PurePlay</string>
     <key>CFBundleIdentifier</key>
-    <string>app.lossless.player</string>
+    <string>app.pureplay.player</string>
     <key>CFBundleExecutable</key>
-    <string>Lossless</string>
+    <string>PurePlay</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

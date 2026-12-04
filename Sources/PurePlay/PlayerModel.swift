@@ -1,5 +1,5 @@
 import AppKit
-import LosslessCore
+import PurePlayCore
 import MediaPlayer
 import SwiftUI
 import UniformTypeIdentifiers

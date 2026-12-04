@@ -2,21 +2,21 @@
 import PackageDescription
 
 let package = Package(
-    name: "Lossless",
+    name: "PurePlay",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "Lossless", targets: ["Lossless"]),
-        .executable(name: "lossless-probe", targets: ["lossless-probe"]),
+        .executable(name: "PurePlay", targets: ["PurePlay"]),
+        .executable(name: "pureplay-probe", targets: ["pureplay-probe"]),
     ],
     targets: [
         .target(
-            name: "LosslessCore",
+            name: "PurePlayCore",
             linkerSettings: [
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("CoreAudio"),
             ]
         ),
-        .executableTarget(name: "Lossless", dependencies: ["LosslessCore"]),
-        .executableTarget(name: "lossless-probe", dependencies: ["LosslessCore"]),
+        .executableTarget(name: "PurePlay", dependencies: ["PurePlayCore"]),
+        .executableTarget(name: "pureplay-probe", dependencies: ["PurePlayCore"]),
     ]
 )

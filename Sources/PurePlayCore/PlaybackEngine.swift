@@ -125,7 +125,7 @@ public final class PlaybackEngine {
         if reachedEnd { restart(segment, at: 0, resume: false) }
         if !engine.isRunning {
             do { try engine.start() } catch {
-                NSLog("Lossless: engine failed to start: \(error)")
+                NSLog("PurePlay: engine failed to start: \(error)")
                 return
             }
         }

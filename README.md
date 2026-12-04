@@ -1,4 +1,4 @@
-# Lossless
+# PurePlay
 
 A small native macOS music player for lossless audio: FLAC, ALAC, WAV and AIFF (MP3/AAC also play).
 SwiftUI + AVAudioEngine, no third-party dependencies.
@@ -17,21 +17,21 @@ SwiftUI + AVAudioEngine, no third-party dependencies.
 Requires macOS 14+ and the Swift toolchain (the Xcode Command Line Tools are enough).
 
 ```bash
-./scripts/bundle.sh                 # -> build/Lossless.app (ad-hoc signed)
-open build/Lossless.app
-cp -R build/Lossless.app /Applications/   # optional
+./scripts/bundle.sh                 # -> build/PurePlay.app (ad-hoc signed)
+open build/PurePlay.app
+cp -R build/PurePlay.app /Applications/   # optional
 ```
 
-`swift run Lossless` also works for quick iteration.
+`swift run PurePlay` also works for quick iteration.
 
 ### Probe tool
 
-`lossless-probe` prints what the player reads from a file and can play it without opening a window:
+`pureplay-probe` prints what the player reads from a file and can play it without opening a window:
 
 ```bash
-swift run lossless-probe ~/Music/track.flac
-swift run lossless-probe ~/Music/track.flac --play 5 --volume 0 --seek 60
-swift run lossless-probe a.flac --next b.flac --play 16 --seek 170 --volume 0   # check the a→b transition
+swift run pureplay-probe ~/Music/track.flac
+swift run pureplay-probe ~/Music/track.flac --play 5 --volume 0 --seek 60
+swift run pureplay-probe a.flac --next b.flac --play 16 --seek 170 --volume 0   # check the a→b transition
 ```
 
 ## Shortcuts
@@ -53,11 +53,11 @@ swift run lossless-probe a.flac --next b.flac --play 16 --seek 170 --volume 0   
 ## Layout
 
 ```
-Sources/LosslessCore/   FLAC parser, Track loading, PlaybackEngine, OutputDevice (Core Audio)
-Sources/Lossless/       SwiftUI app: PlayerModel, views, menu commands
-Sources/lossless-probe/ CLI for inspecting files and headless playback
+Sources/PurePlayCore/   FLAC parser, Track loading, PlaybackEngine, OutputDevice (Core Audio)
+Sources/PurePlay/       SwiftUI app: PlayerModel, views, menu commands
+Sources/pureplay-probe/ CLI for inspecting files and headless playback
 Resources/Info.plist    Bundle info and file associations
-scripts/bundle.sh       Builds build/Lossless.app
+scripts/bundle.sh       Builds build/PurePlay.app
 ```
 
 ## Roadmap ideas

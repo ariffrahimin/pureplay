@@ -1,18 +1,18 @@
 // Command-line companion: prints what the player sees in a file, and can
 // play it headlessly to check decoding, timing and sample-rate switching.
 //
-//   lossless-probe <file> [--play SECONDS] [--volume 0..1] [--seek SECONDS] [--no-match]
+//   pureplay-probe <file> [--play SECONDS] [--volume 0..1] [--seek SECONDS] [--no-match]
 //                         [--next FILE] [--no-gapless]
 //
 // --next queues a second file to test the transition: with gapless on and a
 // matching format it should advance without the engine stopping.
 
 import Foundation
-import LosslessCore
+import PurePlayCore
 
 var args = Array(CommandLine.arguments.dropFirst())
 guard let path = args.first, !path.hasPrefix("-") else {
-    print("usage: lossless-probe <file> [--play SECONDS] [--volume 0..1] [--seek SECONDS] [--no-match] [--next FILE] [--no-gapless]")
+    print("usage: pureplay-probe <file> [--play SECONDS] [--volume 0..1] [--seek SECONDS] [--no-match] [--next FILE] [--no-gapless]")
     exit(1)
 }
 args.removeFirst()
