@@ -11,6 +11,51 @@ import Foundation
 import PurePlayCore
 
 var args = Array(CommandLine.arguments.dropFirst())
+
+/// Wraps a reader to count how much a parse actually fetched (what Drive range requests would cost).
+final class CountingReader: ByteReader, @unchecked Sendable {
+    let base: ByteReader
+    private let lock = NSLock()
+    private(set) var requests = 0
+    private(set) var bytes = 0
+    init(_ base: ByteReader) { self.base = base }
+    func read(offset: UInt64, length: Int) async throws -> Data {
+        let data = try await base.read(offset: offset, length: length)
+        lock.withLock { requests += 1; bytes += data.count }
+        return data
+    }
+}
+
+// Exercises the Google sign-in plumbing without an account: plays the browser's part by
+// sending the redirect to PurePlay's loopback server, then lets the token exchange fail
+// against Google with a dummy client.
+if args.first == "--oauth-selftest" {
+    let auth = GoogleAuth()
+    await auth.configure(GoogleOAuthConfig(clientID: "selftest.apps.googleusercontent.com", clientSecret: "selftest"))
+    do {
+        try await auth.signIn { url in
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let q = Dictionary(items.map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
+            print("Auth URL:   \(url.host() ?? "") scope=\(q["scope"] ?? "-") pkce=\(q["code_challenge_method"] ?? "-") access_type=\(q["access_type"] ?? "-")")
+            print("Redirect:   \(q["redirect_uri"] ?? "-")")
+            var redirect = URLComponents(string: q["redirect_uri"] ?? "")!
+            redirect.queryItems = [URLQueryItem(name: "code", value: "fake-code"), URLQueryItem(name: "state", value: q["state"])]
+            let target = redirect.url!
+            _ = Task {
+                let (data, response) = try await URLSession.shared.data(from: target)
+                let html = String(decoding: data, as: UTF8.self)
+                let title = html.range(of: "<h1>").flatMap { start in
+                    html.range(of: "</h1>").map { String(html[start.upperBound..<$0.lowerBound]) }
+                } ?? "?"
+                print("Loopback:   HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0) \"\(title)\"")
+            }
+        }
+        print("Token:      unexpected success")
+    } catch {
+        print("Token:      \(error.localizedDescription)")
+    }
+    exit(0)
+}
 guard let path = args.first, !path.hasPrefix("-") else {
     print("usage: pureplay-probe <file> [--play SECONDS] [--volume 0..1] [--seek SECONDS] [--no-match] [--next FILE] [--no-gapless]")
     exit(1)
@@ -45,6 +90,17 @@ if let device {
     print("Output:   \(device.name) @ \(Track.kHz(originalRate ?? 0)) kHz (supports \(ranges.joined(separator: ", ")) kHz)")
     if let best = device.bestRate(for: track.sampleRate) {
         print("Best rate for this file: \(Track.kHz(best)) kHz")
+    }
+}
+
+if args.contains("--ranged"), track.codec == "FLAC" {
+    let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+    for withArt in [false, true] {
+        let counter = CountingReader(FileByteReader(url: url))
+        let info = try await FLACParser.parse(reader: counter, includePicture: withArt)
+        print("Range read \(withArt ? "with artwork   " : "without artwork"): \(counter.requests) request(s), "
+              + "\(counter.bytes) of \(size) bytes; title \"\(info.tag("TITLE") ?? "-")\", "
+              + "\(info.bitsPerSample)-bit/\(Track.kHz(Double(info.sampleRate))) kHz, art \(info.picture?.count ?? 0) bytes")
     }
 }
 

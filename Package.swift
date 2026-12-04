@@ -14,6 +14,8 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("CoreAudio"),
+                .linkedFramework("Security"),
+                .linkedFramework("Network"),
             ]
         ),
         .executableTarget(name: "PurePlay", dependencies: ["PurePlayCore"]),

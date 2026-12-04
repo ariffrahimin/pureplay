@@ -7,6 +7,7 @@ SwiftUI + AVAudioEngine, no third-party dependencies.
 
 - **Plays at the file's own sample rate.** Before each track starts, the output device is switched to that track's sample rate, so a 24/96 FLAC reaches the DAC at 96 kHz instead of being converted to whatever rate macOS was set to. If the device can't run at that rate, the player uses the highest rate the device supports, picking an exact multiple of the file's rate when it can (44.1 → 88.2). The window warns you when the audio is still being converted. You can turn this off from the toolbar or the Playback menu.
 - **Gapless playback.** About 8 seconds before a track ends, the next one is lined up to start the instant the current one finishes, so live albums and continuous mixes have no silence between tracks. This needs both files to share a sample rate and channel count. When they don't (e.g. 44.1 kHz → 96 kHz), the player stops briefly and switches the device rate first. You can turn this off in the Playback menu.
+- **Google Drive.** Sign in with Google (read-only) and your Drive's music appears as a library you can search and play. FLAC tags are read with small range requests, so PurePlay doesn't download whole albums just to list them. A track downloads when you play it, and the next one downloads in the background, so gapless playback and sample-rate matching still work. Downloaded tracks are kept in a size-limited offline cache, and the library re-checks Drive every 10 minutes. You need to create your own free Google OAuth client once: see [docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md).
 - Reads FLAC tags (Vorbis comments) and embedded cover art directly, and uses AVFoundation tags for other formats.
 - Shows each track's format (e.g. `FLAC · 24-bit · 96 kHz · Stereo`) and which output device is playing it.
 - A queue you can fill by dropping files or whole folders on the window, with ⌘O, or with Finder's "Open With". Folders are sorted by disc and then track number.
@@ -32,6 +33,8 @@ cp -R build/PurePlay.app /Applications/   # optional
 swift run pureplay-probe ~/Music/track.flac
 swift run pureplay-probe ~/Music/track.flac --play 5 --volume 0 --seek 60
 swift run pureplay-probe a.flac --next b.flac --play 16 --seek 170 --volume 0   # check the a→b transition
+swift run pureplay-probe track.flac --ranged        # bytes a Drive library scan reads from this file
+swift run pureplay-probe --oauth-selftest           # check the Google sign-in redirect flow, no account needed
 ```
 
 ## Shortcuts
@@ -41,6 +44,7 @@ swift run pureplay-probe a.flac --next b.flac --play 16 --seek 170 --volume 0   
 | Space | Play / Pause |
 | ⌘→ / ⌘← | Next / Previous |
 | ⌘O | Add music |
+| ⌘, | Settings (Google Drive, offline cache) |
 | ⌫ | Remove selected from queue |
 | ⇧⌘⌫ | Clear queue |
 
@@ -54,10 +58,12 @@ swift run pureplay-probe a.flac --next b.flac --play 16 --seek 170 --volume 0   
 
 ```
 Sources/PurePlayCore/   FLAC parser, Track loading, PlaybackEngine, OutputDevice (Core Audio)
-Sources/PurePlay/       SwiftUI app: PlayerModel, views, menu commands
+  Drive/                Google sign-in (OAuth + PKCE), Drive API client, library sync, audio cache
+Sources/PurePlay/       SwiftUI app: PlayerModel, DriveModel, views, Settings, menu commands
 Sources/pureplay-probe/ CLI for inspecting files and headless playback
 Resources/Info.plist    Bundle info and file associations
 scripts/bundle.sh       Builds build/PurePlay.app
+docs/                   Google Drive setup guide
 ```
 
 ## Roadmap ideas

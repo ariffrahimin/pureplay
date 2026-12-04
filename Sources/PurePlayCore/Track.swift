@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 
-public struct Track: Identifiable, Hashable, Sendable {
+public struct Track: Identifiable, Hashable, Sendable, Codable {
     public let id: UUID
     public let url: URL
     public var title: String
@@ -17,9 +17,19 @@ public struct Track: Identifiable, Hashable, Sendable {
     public var codec: String
     public var isLossless: Bool
     public var artwork: Data?
+    /// Set for tracks that live in Google Drive; `url` is then where the file is cached.
+    public var driveFileID: String?
+    /// Drive's checksum or modified time, to notice when the file changes.
+    public var driveRevision: String?
+
+    public var isRemote: Bool { driveFileID != nil }
 
     public init(url: URL) {
-        self.id = UUID()
+        self.init(id: UUID(), url: url)
+    }
+
+    public init(id: UUID, url: URL) {
+        self.id = id
         self.url = url
         self.title = url.deletingPathExtension().lastPathComponent
         self.artist = ""
@@ -31,6 +41,33 @@ public struct Track: Identifiable, Hashable, Sendable {
         self.isLossless = false
     }
 
+    /// The same track under a fresh identity, so it can appear in a list more than once.
+    public func copyWithNewID() -> Track {
+        var copy = Track(id: UUID(), url: url)
+        copy.adoptDetails(from: self, includeArtwork: true)
+        copy.driveFileID = driveFileID
+        copy.driveRevision = driveRevision
+        return copy
+    }
+
+    /// Takes tags and format details from `other` (e.g. read from the downloaded file),
+    /// keeping this track's identity, location and Drive info.
+    public mutating func adoptDetails(from other: Track, includeArtwork: Bool) {
+        title = other.title
+        artist = other.artist
+        album = other.album
+        albumArtist = other.albumArtist
+        trackNumber = other.trackNumber
+        discNumber = other.discNumber
+        duration = other.duration
+        sampleRate = other.sampleRate
+        bitDepth = other.bitDepth
+        channels = other.channels
+        codec = other.codec
+        isLossless = other.isLossless
+        if includeArtwork { artwork = other.artwork }
+    }
+
     public static func == (lhs: Track, rhs: Track) -> Bool { lhs.id == rhs.id }
     public func hash(into hasher: inout Hasher) { hasher.combine(id) }
 
@@ -39,12 +76,14 @@ public struct Track: Identifiable, Hashable, Sendable {
 
     /// Compact label for lists, e.g. "FLAC 24/96".
     public var shortFormat: String {
+        guard sampleRate > 0 else { return codec }
         guard let bitDepth else { return "\(codec) \(Track.kHz(sampleRate))k" }
         return "\(codec) \(bitDepth)/\(Track.kHz(sampleRate))"
     }
 
     /// Long label, e.g. "FLAC · 24-bit · 96 kHz · Stereo".
     public var formatDescription: String {
+        guard sampleRate > 0 else { return codec }
         let channelText: String
         switch channels {
         case 1: channelText = "Mono"
@@ -99,7 +138,7 @@ public enum TrackLoader {
             break
         }
 
-        if track.codec == "FLAC", let info = try? FLACParser.parse(url: url) {
+        if track.codec == "FLAC", let info = try? await FLACParser.parse(url: url) {
             apply(info, to: &track)
         } else {
             await applyAVMetadata(url: url, to: &track)
@@ -107,7 +146,16 @@ public enum TrackLoader {
         return track
     }
 
-    private static func apply(_ info: FLACInfo, to track: inout Track) {
+    /// Copies FLAC tags onto a track. `includeStreamInfo` also takes the format and
+    /// duration from STREAMINFO, for when there's no decoded file to read them from.
+    public static func apply(_ info: FLACInfo, to track: inout Track, includeStreamInfo: Bool = false) {
+        if includeStreamInfo {
+            track.codec = "FLAC"
+            track.isLossless = true
+            track.sampleRate = Double(info.sampleRate)
+            track.channels = info.channels
+            track.duration = info.duration
+        }
         track.bitDepth = info.bitsPerSample
         if let v = info.tag("TITLE") { track.title = v }
         if let v = info.tag("ARTIST") { track.artist = v }
@@ -115,7 +163,7 @@ public enum TrackLoader {
         track.albumArtist = info.tag("ALBUMARTIST") ?? info.tag("ALBUM ARTIST")
         track.trackNumber = leadingInt(info.tag("TRACKNUMBER"))
         track.discNumber = leadingInt(info.tag("DISCNUMBER"))
-        track.artwork = info.picture
+        if info.picture != nil { track.artwork = info.picture }
     }
 
     private static func applyAVMetadata(url: URL, to track: inout Track) async {

@@ -10,9 +10,16 @@ struct ContentView: View {
             NowPlayingView()
                 .padding(20)
             Divider()
-            QueueView()
+            Group {
+                switch model.pane {
+                case .queue: QueueView()
+                case .drive: DriveLibraryView()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .dropDestination(for: URL.self) { urls, _ in
+            model.pane = .queue
             model.add(urls: urls)
             return true
         } isTargeted: { model.isDropTargeted = $0 }
@@ -25,6 +32,13 @@ struct ContentView: View {
             }
         }
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("View", selection: $model.pane) {
+                    ForEach(PlayerModel.Pane.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+            }
             ToolbarItemGroup {
                 if model.isLoading { ProgressView().controlSize(.small) }
                 Button { model.presentOpenPanel() } label: {
@@ -70,7 +84,11 @@ struct NowPlayingView: View {
                     if let track = model.currentTrack {
                         FormatBadge(track: track)
                     }
-                    OutputLabel()
+                    if model.pendingID != nil {
+                        DownloadStatus()
+                    } else {
+                        OutputLabel()
+                    }
                 }
 
                 Spacer(minLength: 4)
@@ -88,6 +106,23 @@ struct NowPlayingView: View {
     private var subtitle: String {
         guard let track = model.currentTrack else { return "Drop FLAC, ALAC, WAV or AIFF files to start" }
         return [track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " — ")
+    }
+}
+
+struct DownloadStatus: View {
+    @EnvironmentObject private var model: PlayerModel
+    @EnvironmentObject private var drive: DriveModel
+
+    var body: some View {
+        let fraction = model.currentTrack?.driveFileID.flatMap { drive.downloadProgress[$0] } ?? 0
+        HStack(spacing: 6) {
+            Image(systemName: "icloud.and.arrow.down")
+            Text("Downloading from Google Drive…")
+            ProgressView(value: fraction).frame(width: 80)
+            Text("\(Int(fraction * 100))%").monospacedDigit()
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
     }
 }
 
@@ -233,6 +268,8 @@ struct QueueView: View {
                 if track.id == model.currentID {
                     Image(systemName: model.isPlaying ? "speaker.wave.2.fill" : "speaker.fill")
                         .foregroundStyle(Color.accentColor)
+                } else if track.isRemote {
+                    CloudStatusIcon(track: track)
                 }
             }
             .width(18)
@@ -249,16 +286,17 @@ struct QueueView: View {
             }
             .width(min: 80, ideal: 100)
             TableColumn("Time") { track in
-                Text(formatTime(track.duration)).monospacedDigit()
+                Text(track.duration > 0 ? formatTime(track.duration) : "").monospacedDigit()
             }
             .width(52)
         }
         .contextMenu(forSelectionType: Track.ID.self) { ids in
             Button("Play") { if let id = ids.first { model.play(id) } }
             Button("Show in Finder") {
-                let urls = model.queue.filter { ids.contains($0.id) }.map(\.url)
+                let urls = model.queue.filter { ids.contains($0.id) && !$0.isRemote }.map(\.url)
                 NSWorkspace.shared.activateFileViewerSelecting(urls)
             }
+            .disabled(!model.queue.contains { ids.contains($0.id) && !$0.isRemote })
             Divider()
             Button("Remove from Queue") { model.remove(ids) }
         } primaryAction: { ids in

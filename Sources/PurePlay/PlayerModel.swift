@@ -8,6 +8,11 @@ import UniformTypeIdentifiers
 final class PlayerModel: ObservableObject {
     static let shared = PlayerModel()
 
+    enum Pane: String, CaseIterable, Identifiable {
+        case queue = "Queue", drive = "Google Drive"
+        var id: String { rawValue }
+    }
+
     enum RepeatMode: String, CaseIterable, Identifiable {
         case off = "Off", all = "All", one = "One"
         var id: String { rawValue }
@@ -25,6 +30,9 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var outputSampleRate: Double = 0
     @Published var errorMessage: String?
     @Published var isDropTargeted = false
+    @Published var pane: Pane = .queue
+    /// A Drive track waiting for its download before it can start.
+    @Published private(set) var pendingID: Track.ID?
 
     @Published var volume: Double {
         didSet {
@@ -55,6 +63,7 @@ final class PlayerModel: ObservableObject {
         }
     }
 
+    let drive = DriveModel()
     private let engine = PlaybackEngine()
     private var timer: Timer?
 
@@ -70,7 +79,14 @@ final class PlayerModel: ObservableObject {
         engine.gapless = gapless
         engine.onFinished = { [weak self] in self?.trackFinished() }
         engine.onAdvance = { [weak self] track in self?.didAdvance(to: track) }
-        engine.nextTrackProvider = { [weak self] in self?.upcomingTrack }
+        // Only offer a Drive track for gapless scheduling once its file is on disk.
+        engine.nextTrackProvider = { [weak self] in
+            guard let next = self?.upcomingTrack else { return nil }
+            return next.isRemote && !AudioCache.shared.contains(next.url) ? nil : next
+        }
+        drive.protectedFiles = { [weak self] in
+            Set([self?.currentTrack, self?.upcomingTrack].compactMap { $0?.url.lastPathComponent })
+        }
 
         timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -176,16 +192,98 @@ final class PlayerModel: ObservableObject {
 
     func play(_ id: Track.ID) {
         guard let track = queue.first(where: { $0.id == id }) else { return }
+        guard track.isRemote, !AudioCache.shared.contains(track.url) else {
+            pendingID = nil
+            start(track)
+            return
+        }
+        // Drive track not downloaded yet: show it as current, fetch, then start.
+        engine.stop()
+        isPlaying = false
+        setCurrent(track)
+        pendingID = id
+        updateNowPlaying()
+        Task {
+            do {
+                try await drive.ensureCached(track)
+            } catch {
+                if pendingID == id {
+                    pendingID = nil
+                    if !(error is CancellationError) {
+                        errorMessage = "Couldn’t download “\(track.title)” from Google Drive: \(error.localizedDescription)"
+                    }
+                }
+                return
+            }
+            guard pendingID == id else { return } // the user picked something else meanwhile
+            pendingID = nil
+            start(track)
+        }
+    }
+
+    private func start(_ track: Track) {
         do {
             try engine.load(track)
             engine.play()
             setCurrent(track)
             isPlaying = engine.state == .playing
         } catch {
-            errorMessage = "Couldn't play “\(track.url.lastPathComponent)”: \(error.localizedDescription)"
+            errorMessage = "Couldn’t play “\(track.url.lastPathComponent)”: \(error.localizedDescription)"
         }
         refreshOutputInfo()
         updateNowPlaying()
+        trackDidStart(track)
+    }
+
+    /// Housekeeping whenever a track starts, by any route.
+    private func trackDidStart(_ track: Track) {
+        if track.isRemote {
+            AudioCache.shared.markUsed(track.url)
+            loadRemoteDetails(track)
+        }
+        if let next = upcomingTrack { drive.prefetch(next) }
+    }
+
+    /// Reads cover art and exact format from a downloaded Drive file.
+    private func loadRemoteDetails(_ track: Track) {
+        Task {
+            guard let full = await TrackLoader.load(url: track.url) else { return }
+            for index in queue.indices where queue[index].driveFileID == track.driveFileID {
+                queue[index].adoptDetails(from: full, includeArtwork: true)
+            }
+            if currentTrack?.driveFileID == track.driveFileID {
+                currentArtwork = full.artwork.flatMap(NSImage.init(data:))
+                updateNowPlaying()
+            }
+            if let fileID = track.driveFileID { drive.updateDetails(fileID: fileID, from: full) }
+        }
+    }
+
+    // MARK: - Drive library actions
+
+    /// Plays a Drive track with the rest of its album queued around it.
+    func playFromLibrary(_ track: Track) {
+        let album = track.album.isEmpty ? [] : drive.library.filter {
+            $0.album == track.album && ($0.albumArtist ?? $0.artist) == (track.albumArtist ?? track.artist)
+        }
+        let tracks = album.isEmpty ? [track] : album
+        let startIndex = tracks.firstIndex { $0.id == track.id } ?? 0
+        let copies = tracks.map { $0.copyWithNewID() }
+        queue = copies
+        selection = []
+        play(copies[startIndex].id)
+    }
+
+    func enqueue(_ tracks: [Track]) {
+        queue.append(contentsOf: tracks.map { $0.copyWithNewID() })
+        engine.refreshNext()
+    }
+
+    func playNext(_ tracks: [Track]) {
+        let at = currentIndex.map { $0 + 1 } ?? queue.count
+        queue.insert(contentsOf: tracks.map { $0.copyWithNewID() }, at: at)
+        engine.refreshNext()
+        if let first = queue[safe: at] { drive.prefetch(first) }
     }
 
     func togglePlayPause() {
@@ -229,6 +327,7 @@ final class PlayerModel: ObservableObject {
     }
 
     func stop() {
+        pendingID = nil
         engine.stop()
         currentID = nil
         currentArtwork = nil
@@ -248,6 +347,7 @@ final class PlayerModel: ObservableObject {
         setCurrent(track)
         refreshOutputInfo()
         updateNowPlaying()
+        trackDidStart(track)
     }
 
     /// The engine stopped at the end of a track (nothing scheduled after it, or the next
@@ -263,7 +363,7 @@ final class PlayerModel: ObservableObject {
     }
 
     private func tick() {
-        guard !isScrubbing, currentID != nil else { return }
+        guard !isScrubbing, currentID != nil, pendingID == nil else { return }
         currentTime = engine.currentTime
         // Keep the device/rate label honest if something else changes the hardware rate.
         if engine.outputSampleRate != outputSampleRate { refreshOutputInfo() }
@@ -320,4 +420,8 @@ final class PlayerModel: ObservableObject {
         center.nowPlayingInfo = info
         center.playbackState = isPlaying ? .playing : .paused
     }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

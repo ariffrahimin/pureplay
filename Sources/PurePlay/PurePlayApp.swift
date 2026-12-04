@@ -25,10 +25,16 @@ struct PurePlayApp: App {
         Window("PurePlay", id: "main") {
             ContentView()
                 .environmentObject(model)
+                .environmentObject(model.drive)
                 .frame(minWidth: 760, minHeight: 480)
         }
         .defaultSize(width: 980, height: 640)
         .commands { PlayerCommands(model: model) }
+
+        Settings {
+            SettingsView()
+                .environmentObject(model.drive)
+        }
     }
 }
 

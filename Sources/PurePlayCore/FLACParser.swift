@@ -29,19 +29,45 @@ public enum FLACParserError: Error {
     case truncated
 }
 
-public enum FLACParser {
-    public static func parse(url: URL) throws -> FLACInfo {
+/// Random access to a file's bytes: a local file, or a remote one fetched with HTTP range requests.
+public protocol ByteReader: Sendable {
+    /// Up to `length` bytes starting at `offset`; fewer (or none) past the end of the file.
+    func read(offset: UInt64, length: Int) async throws -> Data
+}
+
+public struct FileByteReader: ByteReader {
+    public let url: URL
+    public init(url: URL) { self.url = url }
+
+    public func read(offset: UInt64, length: Int) async throws -> Data {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
+        try handle.seek(toOffset: offset)
+        return try handle.read(upToCount: length) ?? Data()
+    }
+}
 
-        var magic = try read(handle, 4)
+public enum FLACParser {
+    public static func parse(url: URL, includePicture: Bool = true) async throws -> FLACInfo {
+        try await parse(reader: FileByteReader(url: url), includePicture: includePicture)
+    }
+
+    /// Reads only the metadata blocks at the start of the file. With `includePicture` off,
+    /// embedded artwork is skipped without being fetched — useful over the network, where
+    /// cover art is often most of the metadata's size.
+    public static func parse(reader: ByteReader, includePicture: Bool = true) async throws -> FLACInfo {
+        var stream = BufferedStream(reader: reader)
+        var offset: UInt64 = 0
+        var magic = try await stream.bytes(at: offset, count: 4)
+        offset += 4
         // Some taggers prepend an ID3v2 tag to FLAC files; skip it.
         if magic.starts(with: [0x49, 0x44, 0x33]) { // "ID3"
-            let rest = try read(handle, 6) // minor version, flags, 4-byte syncsafe size
-            let size = Int(rest[2]) << 21 | Int(rest[3]) << 14 | Int(rest[4]) << 7 | Int(rest[5])
+            let rest = try await stream.bytes(at: offset, count: 6) // minor version, flags, syncsafe size
+            let size = UInt64(rest[2]) << 21 | UInt64(rest[3]) << 14 | UInt64(rest[4]) << 7 | UInt64(rest[5])
             let hasFooter = rest[1] & 0x10 != 0
-            try skip(handle, size + (hasFooter ? 10 : 0))
-            magic = try read(handle, 4)
+            offset = 10 + size + (hasFooter ? 10 : 0)
+            magic = try await stream.bytes(at: offset, count: 4)
+            offset += 4
         }
         guard magic == [0x66, 0x4C, 0x61, 0x43] else { throw FLACParserError.notFLAC } // "fLaC"
 
@@ -49,18 +75,19 @@ public enum FLACParser {
         var pictureType: UInt32?
         var isLast = false
         while !isLast {
-            let header = try read(handle, 4)
+            let header = try await stream.bytes(at: offset, count: 4)
+            offset += 4
             isLast = header[0] & 0x80 != 0
             let type = header[0] & 0x7F
             let length = Int(header[1]) << 16 | Int(header[2]) << 8 | Int(header[3])
 
             switch type {
             case 0: // STREAMINFO
-                parseStreamInfo(try read(handle, length), into: &info)
+                parseStreamInfo(try await stream.bytes(at: offset, count: length), into: &info)
             case 4: // VORBIS_COMMENT
-                parseVorbisComment(try read(handle, length), into: &info)
-            case 6: // PICTURE
-                if let (type, data) = parsePicture(try read(handle, length)) {
+                parseVorbisComment(try await stream.bytes(at: offset, count: length), into: &info)
+            case 6 where includePicture: // PICTURE
+                if let (type, data) = parsePicture(try await stream.bytes(at: offset, count: length)) {
                     // Prefer the front cover (type 3); otherwise keep the first picture.
                     if info.picture == nil || (type == 3 && pictureType != 3) {
                         info.picture = data
@@ -68,8 +95,9 @@ public enum FLACParser {
                     }
                 }
             default:
-                try skip(handle, length)
+                break
             }
+            offset += UInt64(length)
         }
         return info
     }
@@ -113,18 +141,23 @@ public enum FLACParser {
         return (type, Data(data))
     }
 
-    // MARK: - IO helpers
+    /// Serves reads from 64 KB chunks so walking the metadata blocks costs few round trips.
+    private struct BufferedStream {
+        let reader: ByteReader
+        var buffer = Data()
+        var start: UInt64 = 0
+        static let chunkSize = 64 * 1024
 
-    private static func read(_ handle: FileHandle, _ count: Int) throws -> [UInt8] {
-        guard count > 0 else { return [] }
-        guard let data = try handle.read(upToCount: count), data.count == count else {
-            throw FLACParserError.truncated
+        mutating func bytes(at offset: UInt64, count: Int) async throws -> [UInt8] {
+            guard count > 0 else { return [] }
+            if offset < start || offset + UInt64(count) > start + UInt64(buffer.count) {
+                buffer = try await reader.read(offset: offset, length: max(count, Self.chunkSize))
+                start = offset
+                guard buffer.count >= count else { throw FLACParserError.truncated }
+            }
+            let lower = buffer.startIndex + Int(offset - start)
+            return [UInt8](buffer[lower..<lower + count])
         }
-        return [UInt8](data)
-    }
-
-    private static func skip(_ handle: FileHandle, _ count: Int) throws {
-        try handle.seek(toOffset: try handle.offset() + UInt64(count))
     }
 
     private struct Cursor {
