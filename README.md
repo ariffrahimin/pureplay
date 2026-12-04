@@ -25,6 +25,14 @@ cp -R build/PurePlay.app /Applications/   # optional
 
 `swift run PurePlay` also works for quick iteration.
 
+### Installer (DMG)
+
+```bash
+./scripts/make-dmg.sh   # -> build/PurePlay-<version>.dmg
+```
+
+The DMG has the usual drag-to-Applications layout plus a short note for first launch. The app is ad-hoc signed, not notarized, so on another Mac it opens the first time via **System Settings → Privacy & Security → Open Anyway**. Builds are Apple Silicon only. The version comes from `CFBundleShortVersionString` in `Resources/Info.plist`.
+
 ### App icon
 
 Generate square, full-bleed artwork (1024×1024 or larger, no rounded corners), then:
