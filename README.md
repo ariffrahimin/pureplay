@@ -1,41 +1,130 @@
-# PurePlay
+<p align="center">
+  <img src="docs/images/icon.png" width="160" alt="PurePlay icon">
+</p>
 
-A small native macOS music player for lossless audio: FLAC, ALAC, WAV and AIFF (MP3/AAC also play).
-SwiftUI + AVAudioEngine, no third-party dependencies.
+<h1 align="center">PurePlay</h1>
 
-## Features
+<p align="center">
+  <b>A small, native macOS player for lossless music.</b><br>
+  FLAC · ALAC · WAV · AIFF, played at the file's own sample rate, gaplessly, from your Mac or your Google Drive.
+</p>
 
-- **Plays at the file's own sample rate.** Before each track starts, the output device is switched to that track's sample rate, so a 24/96 FLAC reaches the DAC at 96 kHz instead of being converted to whatever rate macOS was set to. If the device can't run at that rate, the player uses the highest rate the device supports, picking an exact multiple of the file's rate when it can (44.1 → 88.2). The window warns you when the audio is still being converted. You can turn this off from the toolbar or the Playback menu.
-- **Gapless playback.** About 8 seconds before a track ends, the next one is lined up to start the instant the current one finishes, so live albums and continuous mixes have no silence between tracks. This needs both files to share a sample rate and channel count. When they don't (e.g. 44.1 kHz → 96 kHz), the player stops briefly and switches the device rate first. You can turn this off in the Playback menu.
-- **Google Drive.** Sign in with Google (read-only) and your Drive's music appears as a library you can search and play. FLAC tags are read with small range requests, so PurePlay doesn't download whole albums just to list them. A track downloads when you play it, and the next one downloads in the background, so gapless playback and sample-rate matching still work. Downloaded tracks are kept in a size-limited offline cache, and the library re-checks Drive every 10 minutes. You need to create your own free Google OAuth client once: see [docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md).
-- Reads FLAC tags (Vorbis comments) and embedded cover art directly, and uses AVFoundation tags for other formats.
-- Shows each track's format (e.g. `FLAC · 24-bit · 96 kHz · Stereo`) and which output device is playing it.
-- A queue you can fill by dropping files or whole folders on the window, with ⌘O, or with Finder's "Open With". Folders are sorted by disc and then track number.
-- Media keys and Control Center / Now Playing, repeat off/all/one, seeking, volume.
+<p align="center">
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white">
+  <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple%20Silicon-M1%2B-555555">
+  <img alt="Swift 5.10" src="https://img.shields.io/badge/Swift-5.10-F05138?logo=swift&logoColor=white">
+  <img alt="SwiftUI + AVAudioEngine" src="https://img.shields.io/badge/SwiftUI-AVAudioEngine-0A84FF">
+  <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-2EA44F">
+</p>
 
-## Build & run
+<p align="center">
+  <a href="https://github.com/ariffrahimin/pureplay/releases/latest"><b>⬇︎ Download the latest release</b></a>
+  &nbsp;·&nbsp;
+  <a href="#install">Install</a>
+  &nbsp;·&nbsp;
+  <a href="docs/GOOGLE_DRIVE_SETUP.md">Google Drive setup</a>
+  &nbsp;·&nbsp;
+  <a href="#build-from-source">Build from source</a>
+</p>
 
-Requires macOS 14+ and the Swift toolchain (the Xcode Command Line Tools are enough).
+<p align="center">
+  <img src="docs/images/screenshot.jpg" width="820" alt="PurePlay playing a 24-bit / 48 kHz FLAC album">
+</p>
+
+---
+
+## ✨ Features
+
+| | |
+| --- | --- |
+| 🎚️ **Native sample rate** | Before each track starts, the output device switches to that track's sample rate, so a 24/96 FLAC reaches your DAC at 96 kHz instead of being converted. |
+| 🔁 **Gapless playback** | The next track is lined up about 8 seconds early and starts the instant the current one ends. Live albums and continuous mixes have no silence between tracks. |
+| ☁️ **Google Drive** | Sign in (read-only) and your Drive's music becomes a searchable library. Tracks stream on demand into an offline cache. |
+| 🏷️ **Tags & artwork** | Reads FLAC Vorbis comments and embedded cover art directly, and AVFoundation tags for other formats. |
+| 🔍 **Know what you hear** | Shows each track's format (`FLAC · 24-bit · 96 kHz · Stereo`) and the output device playing it. |
+| 🎛️ **Mac-native** | Drag-and-drop queue, ⌘O and Finder's *Open With*, media keys, Now Playing in Control Center, and repeat off/all/one. |
+
+**Formats:** FLAC, ALAC, WAV and AIFF. MP3 and AAC play too.
+
+<details>
+<summary><b>More detail on sample-rate matching and gapless playback</b></summary>
+
+<br>
+
+**Sample-rate matching.** If the device can't run at the file's rate, PurePlay uses the highest rate the device supports. It picks an exact multiple of the file's rate when it can (44.1 → 88.2). The window warns you when audio is still being converted. You can turn matching off from the toolbar or the **Playback** menu.
+
+**Gapless playback.** Joining two tracks seamlessly needs both files to have the same sample rate and channel count. When they don't (e.g. 44.1 kHz → 96 kHz), PurePlay pauses briefly and switches the device rate first. You can turn gapless playback off in the **Playback** menu.
+
+**Queue.** Drop files or whole folders on the window. Folders are sorted by disc, then by track number.
+
+</details>
+
+## ☁️ Google Drive
+
+Your Drive's music shows up as a library you can search and play:
+
+- **Light scanning.** FLAC tags are read with small range requests, so PurePlay doesn't download whole albums just to list them.
+- **Stream on play.** A track downloads when you play it, and the next one downloads in the background, so gapless playback and sample-rate matching still work.
+- **Offline cache.** Downloaded tracks are kept in a size-limited cache (5 GB by default, adjustable in Settings).
+- **Stays current.** The library re-checks Drive every 10 minutes.
+
+You need to create your own free Google OAuth client once. Follow **[docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md)**.
+
+## 📦 Install
+
+1. Download **`PurePlay-<version>.dmg`** from the [latest release](https://github.com/ariffrahimin/pureplay/releases/latest) and open it.
+2. Drag **PurePlay** into **Applications**.
+3. PurePlay isn't notarized yet, so the first time you open it macOS may say it can't verify the developer. Go to **System Settings → Privacy & Security**, click **Open Anyway** and confirm. After that it opens normally.
+
+> **Requirements:** a Mac with Apple Silicon (M1 or newer) running macOS 14 Sonoma or later.
+
+## 🛠️ Build from source
+
+You need macOS 14+ and the Swift toolchain. The Xcode Command Line Tools are enough.
 
 ```bash
-./scripts/bundle.sh                 # -> build/PurePlay.app (ad-hoc signed)
+./scripts/bundle.sh                       # -> build/PurePlay.app (ad-hoc signed)
 open build/PurePlay.app
 cp -R build/PurePlay.app /Applications/   # optional
 ```
 
-`swift run PurePlay` also works for quick iteration.
+For quick iteration, `swift run PurePlay` also works.
 
-### Installer (DMG)
+<details>
+<summary><b>Installer (DMG)</b></summary>
+
+<br>
 
 ```bash
 ./scripts/make-dmg.sh   # -> build/PurePlay-<version>.dmg
 ```
 
-The DMG has the usual drag-to-Applications layout plus a short note for first launch. The app is ad-hoc signed, not notarized, so on another Mac it opens the first time via **System Settings → Privacy & Security → Open Anyway**. Builds are Apple Silicon only. The version comes from `CFBundleShortVersionString` in `Resources/Info.plist`.
+The DMG has the usual drag-to-Applications layout, plus a short note on opening the app the first time. The app is ad-hoc signed, not notarized, and builds are Apple Silicon only. The version number comes from `CFBundleShortVersionString` in `Resources/Info.plist`.
 
-### App icon
+</details>
 
-Generate square, full-bleed artwork (1024×1024 or larger, no rounded corners), then:
+<details>
+<summary><b>Releasing</b></summary>
+
+<br>
+
+GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)) builds the DMG on every push to `main` and attaches it to the run as an artifact. To publish a release, push a version tag:
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The workflow takes the version from the tag, builds `PurePlay-0.2.0.dmg` and publishes a GitHub Release using [`.github/release-notes.md`](.github/release-notes.md).
+
+</details>
+
+<details>
+<summary><b>App icon</b></summary>
+
+<br>
+
+Generate square, full-bleed artwork (1024×1024 or larger, no rounded corners), then run:
 
 ```bash
 ./scripts/make-icon.sh ~/Downloads/artwork.png   # -> Resources/AppIcon.png + AppIcon.icns
@@ -44,9 +133,14 @@ Generate square, full-bleed artwork (1024×1024 or larger, no rounded corners), 
 
 The script crops the artwork to the macOS rounded-square shape and adds the shadow, so the artwork itself should be a plain square.
 
-### Probe tool
+</details>
 
-`pureplay-probe` prints what the player reads from a file and can play it without opening a window:
+<details>
+<summary><b>Probe tool</b></summary>
+
+<br>
+
+`pureplay-probe` prints what the player reads from a file, and can play it without opening a window:
 
 ```bash
 swift run pureplay-probe ~/Music/track.flac
@@ -56,37 +150,44 @@ swift run pureplay-probe track.flac --ranged        # bytes a Drive library scan
 swift run pureplay-probe --oauth-selftest           # check the Google sign-in redirect flow, no account needed
 ```
 
-## Shortcuts
+</details>
+
+## ⌨️ Shortcuts
 
 | Key | Action |
-| --- | --- |
-| Space | Play / Pause |
-| ⌘→ / ⌘← | Next / Previous |
-| ⌘O | Add music |
-| ⌘, | Settings (Google Drive, offline cache) |
-| ⌫ | Remove selected from queue |
-| ⇧⌘⌫ | Clear queue |
+| :---: | --- |
+| <kbd>Space</kbd> | Play / Pause |
+| <kbd>⌘</kbd> <kbd>→</kbd> / <kbd>⌘</kbd> <kbd>←</kbd> | Next / Previous |
+| <kbd>⌘</kbd> <kbd>O</kbd> | Add music |
+| <kbd>⌘</kbd> <kbd>,</kbd> | Settings (Google Drive, offline cache) |
+| <kbd>⌫</kbd> | Remove selected from queue |
+| <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>⌫</kbd> | Clear queue |
 
-## Notes on bit-perfect output
+## 🎧 Getting bit-perfect output
 
-- Keep the app volume at maximum and use the system or DAC volume. Any lower app volume scales the samples.
-- Bluetooth headphones always re-encode the audio, and most only run at 44.1/48 kHz. For true lossless playback, use a wired or USB DAC.
-- Samples go through AVAudioEngine as 32-bit float. That holds 24-bit audio without loss, but the player doesn't take exclusive control of the device ("hog mode"), so other apps can still play sound at the same time.
+- **Keep the app volume at maximum** and use the system or DAC volume instead. Any lower app volume scales the samples.
+- **Avoid Bluetooth for lossless.** Bluetooth headphones always re-encode the audio, and most only run at 44.1/48 kHz. Use a wired or USB DAC.
+- **About the audio path.** Samples go through AVAudioEngine as 32-bit float, which holds 24-bit audio without loss. PurePlay doesn't take exclusive control of the device ("hog mode"), so other apps can still play sound at the same time.
 
-## Layout
+## 🗂️ Project layout
 
 ```
 Sources/PurePlayCore/   FLAC parser, Track loading, PlaybackEngine, OutputDevice (Core Audio)
   Drive/                Google sign-in (OAuth + PKCE), Drive API client, library sync, audio cache
 Sources/PurePlay/       SwiftUI app: PlayerModel, DriveModel, views, Settings, menu commands
 Sources/pureplay-probe/ CLI for inspecting files and headless playback
-Resources/Info.plist    Bundle info and file associations
-scripts/bundle.sh       Builds build/PurePlay.app
-docs/                   Google Drive setup guide
+Resources/              Info.plist (bundle info, file associations) and the app icon
+scripts/                bundle.sh, make-dmg.sh, make-icon.sh
+.github/workflows/      Release workflow (DMG build + GitHub Release)
+docs/                   Google Drive setup guide and README images
 ```
 
-## Roadmap ideas
+## 🧭 Roadmap
 
-- Hog mode / integer output formats
-- A persistent library with album grid and search
-- ReplayGain
+- [ ] Hog mode and integer output formats
+- [ ] A persistent library with an album grid and search
+- [ ] ReplayGain
+
+---
+
+<p align="center"><sub>Made for listening on a Mac. The screenshot shows a demo album of silent test tracks.</sub></p>
