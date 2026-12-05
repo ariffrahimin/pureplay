@@ -13,6 +13,7 @@ struct ContentView: View {
             Group {
                 switch model.pane {
                 case .queue: QueueView()
+                case .library: LibraryView()
                 case .drive: DriveLibraryView()
                 }
             }
@@ -84,10 +85,15 @@ struct NowPlayingView: View {
                     if let track = model.currentTrack {
                         FormatBadge(track: track)
                     }
-                    if model.pendingID != nil {
+                    if model.isMeasuringLoudness {
+                        Label("Measuring loudness…", systemImage: "dial.medium")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if model.pendingID != nil {
                         DownloadStatus()
                     } else {
                         OutputLabel()
+                        GainLabel()
                     }
                 }
 
@@ -176,6 +182,14 @@ struct OutputLabel: View {
                     Label("\(model.outputDeviceName) @ \(rate) — resampled", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
                         .help("Core Audio is converting the sample rate. Turn on Match Sample Rate, or the device doesn't support this rate.")
+                } else if model.isExclusive {
+                    Label(
+                        ["\(model.outputDeviceName) @ \(rate)", model.outputFormat, "exclusive"]
+                            .compactMap { $0 }.joined(separator: " · "),
+                        systemImage: "lock.fill"
+                    )
+                    .foregroundStyle(.secondary)
+                    .help("PurePlay has this device to itself, at the file's native sample rate and an integer sample format")
                 } else {
                     Label("\(model.outputDeviceName) @ \(rate)", systemImage: "hifispeaker")
                         .foregroundStyle(.secondary)
@@ -184,6 +198,19 @@ struct OutputLabel: View {
             }
             .font(.caption)
             .lineLimit(1)
+        }
+    }
+}
+
+struct GainLabel: View {
+    @EnvironmentObject private var model: PlayerModel
+
+    var body: some View {
+        if model.currentTrack != nil, model.appliedGain != 0 {
+            Label(String(format: "%+.1f dB", model.appliedGain), systemImage: "dial.medium")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .help("ReplayGain (\(model.replayGainMode.rawValue.lowercased())) is changing the volume of this track. Turn it off in Settings or the Playback menu for unaltered samples.")
         }
     }
 }

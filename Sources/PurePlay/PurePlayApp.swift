@@ -14,6 +14,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    /// Gives an exclusively held device back with its original format.
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { PlayerModel.shared.releaseOutput() }
+    }
 }
 
 @main
@@ -27,6 +32,7 @@ struct PurePlayApp: App {
             ContentView()
                 .environmentObject(model)
                 .environmentObject(model.drive)
+                .environmentObject(model.library)
                 .frame(minWidth: 760, minHeight: 480)
         }
         .defaultSize(width: 980, height: 640)
@@ -40,8 +46,10 @@ struct PurePlayApp: App {
 
         Settings {
             SettingsView()
+                .environmentObject(model)
                 .environmentObject(model.drive)
                 .environmentObject(model.discord)
+                .environmentObject(model.library)
                 .environmentObject(updater)
         }
     }
@@ -66,8 +74,12 @@ struct PlayerCommands: Commands {
             Picker("Repeat", selection: $model.repeatMode) {
                 ForEach(PlayerModel.RepeatMode.allCases) { Text($0.rawValue).tag($0) }
             }
+            Picker("ReplayGain", selection: $model.replayGainMode) {
+                ForEach(PlayerModel.ReplayGainMode.allCases) { Text($0.rawValue).tag($0) }
+            }
             Toggle("Gapless Playback", isOn: $model.gapless)
             Toggle("Match Output Sample Rate", isOn: $model.matchSampleRate)
+            Toggle("Exclusive Mode", isOn: $model.exclusiveMode)
             Divider()
             Button("Clear Queue") { model.clear() }
                 .keyboardShortcut(.delete, modifiers: [.command, .shift])

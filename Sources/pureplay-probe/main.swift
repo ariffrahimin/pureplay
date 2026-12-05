@@ -3,6 +3,7 @@
 //
 //   pureplay-probe <file> [--play SECONDS] [--volume 0..1] [--seek SECONDS] [--no-match]
 //                         [--next FILE] [--no-gapless]
+//   pureplay-probe --formats   (output device's physical formats, read-only)
 //
 // --next queues a second file to test the transition: with gapless on and a
 // matching format it should advance without the engine stopping.
@@ -56,6 +57,30 @@ if args.first == "--oauth-selftest" {
     }
     exit(0)
 }
+// Measures loudness (EBU R128) and prints the ReplayGain 2.0 gain for each file, plus the
+// album gain for all of them together.
+//   pureplay-probe --loudness <file>...
+if args.first == "--loudness", args.count >= 2 {
+    var all: [LoudnessAnalysis] = []
+    for path in args.dropFirst() {
+        let url = URL(fileURLWithPath: path)
+        let start = Date()
+        do {
+            let analysis = try LoudnessAnalyzer.analyze(url: url)
+            all.append(analysis)
+            let lufs = analysis.loudness.map { String(format: "%.2f LUFS", $0) } ?? "silent"
+            let gain = analysis.gain.map { String(format: "%+.2f dB", $0) } ?? "-"
+            print("\(url.lastPathComponent): \(lufs), gain \(gain), peak \(String(format: "%.4f", analysis.peak)) (\(String(format: "%.2f", Date().timeIntervalSince(start))) s)")
+        } catch {
+            print("\(url.lastPathComponent): can't analyse (\(error))")
+        }
+    }
+    if all.count > 1, let album = LoudnessAnalysis.integratedLoudness(of: all) {
+        print(String(format: "Album: %.2f LUFS, gain %+.2f dB", album, LoudnessAnalysis.referenceLoudness - album))
+    }
+    exit(0)
+}
+
 // Looks up the online album cover PurePlay would show on Discord.
 //   pureplay-probe --cover "Artist" "Album"
 if args.first == "--cover", args.count >= 3 {
@@ -83,6 +108,28 @@ if args.first == "--discord", args.count >= 2 {
         print("Cleared.")
     } catch {
         print("Discord: \(error.localizedDescription)")
+    }
+    exit(0)
+}
+
+// Read-only: lists the default output device's physical formats and which integer format
+// exclusive mode would pick for each common bit depth. Doesn't take the device.
+if args.first == "--formats" {
+    guard let device = OutputDevice.systemDefault() else { print("No output device"); exit(1) }
+    let rate = device.nominalSampleRate ?? 0
+    print("\(device.name) @ \(rate) Hz, hog owner: \(device.hogModeOwner.map(String.init) ?? "none")")
+    for stream in device.outputStreams {
+        guard let current = OutputDevice.physicalFormat(of: stream) else { continue }
+        print("stream \(stream): now \(current.sampleDescription), \(current.mChannelsPerFrame) ch @ \(current.mSampleRate)")
+        let formats = OutputDevice.availablePhysicalFormats(of: stream)
+        let lines = Set(formats.map {
+            "  \($0.mFormat.sampleDescription), \($0.mFormat.mChannelsPerFrame) ch, \(Int($0.mSampleRateRange.mMinimum))–\(Int($0.mSampleRateRange.mMaximum)) Hz"
+        })
+        lines.sorted().forEach { print($0) }
+        for depth in [16, 24, 32] {
+            let pick = OutputDevice.integerFormat(for: stream, channels: current.mChannelsPerFrame, rate: rate, bitDepth: depth)
+            print("  \(depth)-bit file -> \(pick?.sampleDescription ?? "no integer format")")
+        }
     }
     exit(0)
 }

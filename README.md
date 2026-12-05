@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>A small, native macOS player for lossless music.</b><br>
-  FLAC · ALAC · WAV · AIFF, played at the file's own sample rate, gaplessly, from your Mac or your Google Drive.<br>
+  FLAC · ALAC · WAV · AIFF, played at the file's own sample rate, gaplessly, from your music library or your Google Drive.<br>
   And it shows what you're listening to on Discord.
 </p>
 
@@ -41,6 +41,9 @@
 | | |
 | --- | --- |
 | 🎚️ **Native sample rate** | Before each track starts, the output device switches to that track's sample rate, so a 24/96 FLAC reaches your DAC at 96 kHz instead of being converted. |
+| 📚 **Music library** | Point PurePlay at your music folders and it builds an album grid with covers, a song list and instant search. New files show up by themselves. |
+| 🔊 **ReplayGain** | Optional: every song (or every album) at the same loudness, from ReplayGain tags or PurePlay's own EBU R128 measurement. |
+| 🔒 **Exclusive mode** | Optional: PurePlay takes the output device for itself (hog mode) and runs it in an integer format such as 24-bit, with no other app mixed in. |
 | 🔁 **Gapless playback** | The next track is lined up about 8 seconds early and starts the instant the current one ends. Live albums and continuous mixes have no silence between tracks. |
 | ☁️ **Google Drive** | Sign in (read-only) and your Drive's music becomes a searchable library. Tracks stream on demand into an offline cache. |
 | 🎮 **Discord status** | "Listening to PurePlay" on your Discord profile, with the song, artist, album cover and a progress bar, like Spotify's. |
@@ -61,6 +64,12 @@
 **Gapless playback.** Joining two tracks seamlessly needs both files to have the same sample rate and channel count. When they don't (e.g. 44.1 kHz → 96 kHz), PurePlay pauses briefly and switches the device rate first. You can turn gapless playback off in the **Playback** menu.
 
 **Queue.** Drop files or whole folders on the window. Folders are sorted by disc, then by track number.
+
+**Library.** Add folders in the Library tab or in **Settings → Library**. Albums are grouped by album artist and album title (files without an album tag are grouped by folder). Covers come from the files' embedded art or a `cover.jpg`/`folder.jpg` next to them. The index is saved, so later launches are instant and only new or changed files are read again. Double-click a song to play it with the rest of its album queued.
+
+**ReplayGain.** Choose *Track* or *Album* in **Settings → Playback** or the **Playback** menu. PurePlay uses the file's `REPLAYGAIN_*` tags when there are any. Otherwise it measures the file itself (EBU R128 / ReplayGain 2.0, −18 LUFS, about a quarter of a second per track) and remembers the result. A pre-amp and clipping protection are included. The applied gain is shown next to the output device.
+
+**Exclusive mode.** Turn it on in **Settings → Playback** or the **Playback** menu. While a track is playing or paused, other apps can't play sound through that device, including calls and notifications. PurePlay gives it back, with its original format, when playback stops, the queue ends, you turn the setting off or you quit. The integer format is the smallest one deep enough for the file (16-bit, 24-bit…). Some outputs, like the Mac's built-in headphone jack, only offer 32-bit float; there PurePlay still has the device to itself but leaves the format alone. The output label shows the format in use, e.g. `24-bit integer · exclusive`.
 
 </details>
 
@@ -165,6 +174,8 @@ swift run pureplay-probe track.flac --ranged        # bytes a Drive library scan
 swift run pureplay-probe --oauth-selftest           # check the Google sign-in redirect flow, no account needed
 swift run pureplay-probe --discord <application-id> 30   # show a test "Listening to" card on Discord
 swift run pureplay-probe --cover "Artist" "Album"   # the album cover URL Discord would show
+swift run pureplay-probe --loudness *.flac          # EBU R128 loudness, peak and ReplayGain per file, plus album gain
+swift run pureplay-probe --formats                  # the output device's formats and what exclusive mode would pick
 ```
 
 </details>
@@ -176,7 +187,8 @@ swift run pureplay-probe --cover "Artist" "Album"   # the album cover URL Discor
 | <kbd>Space</kbd> | Play / Pause |
 | <kbd>⌘</kbd> <kbd>→</kbd> / <kbd>⌘</kbd> <kbd>←</kbd> | Next / Previous |
 | <kbd>⌘</kbd> <kbd>O</kbd> | Add music |
-| <kbd>⌘</kbd> <kbd>,</kbd> | Settings (Google Drive, Discord, offline cache) |
+| <kbd>⌘</kbd> <kbd>,</kbd> | Settings (library folders, playback, Google Drive, Discord) |
+| <kbd>Esc</kbd> | Back from an album to the library |
 | <kbd>⌫</kbd> | Remove selected from queue |
 | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>⌫</kbd> | Clear queue |
 
@@ -184,15 +196,18 @@ swift run pureplay-probe --cover "Artist" "Album"   # the album cover URL Discor
 
 - **Keep the app volume at maximum** and use the system or DAC volume instead. Any lower app volume scales the samples.
 - **Avoid Bluetooth for lossless.** Bluetooth headphones always re-encode the audio, and most only run at 44.1/48 kHz. Use a wired or USB DAC.
-- **About the audio path.** Samples go through AVAudioEngine as 32-bit float, which holds 24-bit audio without loss. PurePlay doesn't take exclusive control of the device ("hog mode"), so other apps can still play sound at the same time.
+- **Leave ReplayGain off** when you want untouched samples. It's off by default.
+- **Turn on exclusive mode** so no other app's sound is mixed in and the DAC gets integer samples at the file's bit depth.
+- **About the audio path.** Samples go through AVAudioEngine as 32-bit float, which holds 24-bit audio without loss. Core Audio converts them to the device's format at the very end. With exclusive mode off, other apps can play sound at the same time.
 
 ## 🗂️ Project layout
 
 ```
-Sources/PurePlayCore/   FLAC parser, Track loading, PlaybackEngine, OutputDevice (Core Audio)
+Sources/PurePlayCore/   FLAC parser, Track loading, PlaybackEngine, OutputDevice (Core Audio, hog mode),
+                        LocalLibrary (folder scan, albums, covers), Loudness (EBU R128, ReplayGain)
   Drive/                Google sign-in (OAuth + PKCE), Drive API client, library sync, audio cache
   Discord/              Discord Rich Presence over local IPC, online album-cover lookup
-Sources/PurePlay/       SwiftUI app: PlayerModel, DriveModel, DiscordPresence, Updater, views, Settings, menus
+Sources/PurePlay/       SwiftUI app: PlayerModel, LibraryModel, DriveModel, DiscordPresence, Updater, views, Settings, menus
 Sources/pureplay-probe/ CLI for inspecting files and headless playback
 Resources/              Info.plist (bundle info, file associations) and the app icon
 scripts/                bundle.sh, make-dmg.sh, make-icon.sh, make-appcast.sh, update-signing.swift
@@ -202,9 +217,9 @@ docs/                   Setup guides (Google Drive, Discord), release guide, REA
 
 ## 🧭 Roadmap
 
-- [ ] Hog mode and integer output formats
-- [ ] A persistent library with an album grid and search
-- [ ] ReplayGain
+- [x] Hog mode and integer output formats
+- [x] A persistent library with an album grid and search
+- [x] ReplayGain
 
 ---
 

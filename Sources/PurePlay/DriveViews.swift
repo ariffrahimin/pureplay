@@ -188,6 +188,10 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            LibrarySettingsSection()
+
+            PlaybackSettingsSection()
+
             UpdatesSettingsSection()
 
             Section {
@@ -268,6 +272,76 @@ struct DiscordSettingsSection: View {
         case .connected: .green
         case .failed: .red
         default: .secondary
+        }
+    }
+}
+
+struct LibrarySettingsSection: View {
+    @EnvironmentObject private var library: LibraryModel
+
+    var body: some View {
+        Section {
+            ForEach(library.folders, id: \.self) { folder in
+                HStack {
+                    Image(systemName: "folder").foregroundStyle(.secondary)
+                    Text(folder.path)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Button { library.removeFolder(folder) } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                        .help("Remove from the library (the files stay where they are)")
+                }
+            }
+            HStack {
+                Button("Add Folder…") { library.addFolder() }
+                Spacer()
+                Button("Rescan") { library.scan() }
+                    .disabled(library.folders.isEmpty || library.isScanning)
+            }
+        } header: {
+            Text("Library")
+        } footer: {
+            Text("PurePlay watches these folders and updates the library when music is added, changed or removed.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct PlaybackSettingsSection: View {
+    @EnvironmentObject private var model: PlayerModel
+
+    var body: some View {
+        Section {
+            Picker("ReplayGain", selection: $model.replayGainMode) {
+                Text("Off").tag(PlayerModel.ReplayGainMode.off)
+                Text("Track — every song at the same loudness").tag(PlayerModel.ReplayGainMode.track)
+                Text("Album — keeps an album's own dynamics").tag(PlayerModel.ReplayGainMode.album)
+            }
+            if model.replayGainMode != .off {
+                LabeledContent("Pre-amp") {
+                    HStack {
+                        Slider(value: $model.replayGainPreamp, in: -12...12, step: 0.5)
+                            .frame(width: 180)
+                        Text(String(format: "%+.1f dB", model.replayGainPreamp))
+                            .monospacedDigit()
+                            .frame(width: 60, alignment: .trailing)
+                    }
+                }
+                Toggle("Prevent clipping", isOn: $model.preventClipping)
+                Toggle("Measure files without ReplayGain tags", isOn: $model.analyzeLoudness)
+            }
+            Toggle(isOn: $model.exclusiveMode) {
+                Text("Exclusive mode")
+                Text("Takes the output device for PurePlay alone (hog mode) and switches it to an integer format that fits each file, like 24-bit. Other apps — calls, notifications — can't play through it until playback stops or you turn this off.")
+            }
+        } header: {
+            Text("Playback")
+        } footer: {
+            Text("ReplayGain evens out loudness between songs, using the file's ReplayGain tags or PurePlay's own EBU R128 measurement (ReplayGain 2.0, −18 LUFS). It changes the samples, so playback isn't bit-perfect while it's on.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

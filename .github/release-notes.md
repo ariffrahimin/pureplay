@@ -1,14 +1,15 @@
 **PurePlay {{VERSION}}**, a native macOS player for FLAC and other lossless audio.
 
+## What's new
+- **Music library:** add your music folders and browse them as an album grid with covers, or as a list of songs, with instant search. New and changed files are picked up automatically. Open the **Library** tab to start.
+- **ReplayGain:** optional loudness levelling by track or by album, from ReplayGain tags or PurePlay's own EBU R128 measurement, with a pre-amp and clipping protection. Settings → Playback, or the Playback menu.
+- **Exclusive mode:** optional hog mode. PurePlay takes the output device for itself and switches it to an integer format that fits the file (e.g. 24-bit). Other apps can't play through the device while it's on. Settings → Playback, or the Playback menu.
+
 ## Features
 - **Lossless playback:** FLAC, ALAC, WAV and AIFF. MP3 and AAC play too.
-- **Sample-rate matching:** the output device switches to each track's own rate (e.g. 96 kHz), so the audio isn't resampled. If the device can't do that rate, PurePlay tells you.
-- **Gapless playback** between tracks.
-- **Google Drive:** sign in with read-only access and play music straight from your Drive, with an offline cache. Setup guide: [docs/GOOGLE_DRIVE_SETUP.md](https://github.com/ariffrahimin/pureplay/blob/main/docs/GOOGLE_DRIVE_SETUP.md)
-- **Discord status:** show "Listening to PurePlay" with the song, artist, album cover and a progress bar on your Discord profile. Setup guide: [docs/DISCORD_SETUP.md](https://github.com/ariffrahimin/pureplay/blob/main/docs/DISCORD_SETUP.md)
-- **Automatic updates:** PurePlay now checks for new versions and installs them in one click (PurePlay → Check for Updates…). This version is the last one you need to install by hand.
-- Reads FLAC tags and cover art, and shows each track's format (e.g. `FLAC · 24-bit · 96 kHz`).
-- Drag-and-drop queue, media keys and Now Playing in Control Center, and repeat modes.
+- **Sample-rate matching** and **gapless playback**.
+- **Google Drive** streaming with an offline cache, and a **Discord** "Listening to" status.
+- **Automatic updates** (PurePlay → Check for Updates…).
 
 ## Install
 1. Download **PurePlay-{{VERSION}}.dmg** below and open it.

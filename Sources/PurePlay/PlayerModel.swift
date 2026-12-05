@@ -9,12 +9,17 @@ final class PlayerModel: ObservableObject {
     static let shared = PlayerModel()
 
     enum Pane: String, CaseIterable, Identifiable {
-        case queue = "Queue", drive = "Google Drive"
+        case queue = "Queue", library = "Library", drive = "Google Drive"
         var id: String { rawValue }
     }
 
     enum RepeatMode: String, CaseIterable, Identifiable {
         case off = "Off", all = "All", one = "One"
+        var id: String { rawValue }
+    }
+
+    enum ReplayGainMode: String, CaseIterable, Identifiable {
+        case off = "Off", track = "Track", album = "Album"
         var id: String { rawValue }
     }
 
@@ -28,11 +33,18 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var outputDeviceName = ""
     @Published private(set) var outputSampleRate: Double = 0
+    /// True while PurePlay has the output device to itself (exclusive mode).
+    @Published private(set) var isExclusive = false
+    /// The device's physical format while exclusive, e.g. "24-bit integer".
+    @Published private(set) var outputFormat: String?
     @Published var errorMessage: String?
     @Published var isDropTargeted = false
     @Published var pane: Pane = .queue
-    /// A Drive track waiting for its download before it can start.
+    /// A track waiting for its download (Drive) or loudness measurement before it can start.
     @Published private(set) var pendingID: Track.ID?
+    @Published private(set) var isMeasuringLoudness = false
+    /// ReplayGain applied to the playing track, in dB.
+    @Published private(set) var appliedGain: Float = 0
 
     @Published var volume: Double {
         didSet {
@@ -45,6 +57,15 @@ final class PlayerModel: ObservableObject {
         didSet {
             engine.matchSampleRate = matchSampleRate
             UserDefaults.standard.set(matchSampleRate, forKey: "matchSampleRate")
+        }
+    }
+
+    /// Hog mode with an integer output format; see `PlaybackEngine.exclusiveMode`.
+    @Published var exclusiveMode: Bool {
+        didSet {
+            engine.exclusiveMode = exclusiveMode
+            UserDefaults.standard.set(exclusiveMode, forKey: "exclusiveMode")
+            refreshOutputInfo()
         }
     }
 
@@ -63,10 +84,44 @@ final class PlayerModel: ObservableObject {
         }
     }
 
+    @Published var replayGainMode: ReplayGainMode {
+        didSet {
+            UserDefaults.standard.set(replayGainMode.rawValue, forKey: "replayGainMode")
+            replayGainSettingsChanged()
+        }
+    }
+    /// Extra gain added on top of ReplayGain, in dB.
+    @Published var replayGainPreamp: Double {
+        didSet {
+            UserDefaults.standard.set(replayGainPreamp, forKey: "replayGainPreamp")
+            replayGainSettingsChanged()
+        }
+    }
+    /// Lowers the gain if it would push the track's peak past full scale.
+    @Published var preventClipping: Bool {
+        didSet {
+            UserDefaults.standard.set(preventClipping, forKey: "replayGainPreventClipping")
+            replayGainSettingsChanged()
+        }
+    }
+    /// Measures the loudness of files that have no ReplayGain tags.
+    @Published var analyzeLoudness: Bool {
+        didSet {
+            UserDefaults.standard.set(analyzeLoudness, forKey: "replayGainAnalyze")
+            replayGainSettingsChanged()
+        }
+    }
+
     let drive = DriveModel()
+    let library = LibraryModel()
     let discord = DiscordPresence()
     private let engine = PlaybackEngine()
     private var timer: Timer?
+    /// Loudness measurements for files in the queue, by file URL.
+    private var loudness: [URL: LoudnessAnalysis] = [:]
+    private var measureTask: Task<Void, Never>?
+    /// The current track started before its loudness was known; apply it when it is.
+    private var gainIsProvisional = false
 
     private init() {
         let defaults = UserDefaults.standard
@@ -74,12 +129,19 @@ final class PlayerModel: ObservableObject {
         matchSampleRate = defaults.object(forKey: "matchSampleRate") as? Bool ?? true
         repeatMode = RepeatMode(rawValue: defaults.string(forKey: "repeatMode") ?? "") ?? .off
         gapless = defaults.object(forKey: "gapless") as? Bool ?? true
+        exclusiveMode = defaults.bool(forKey: "exclusiveMode")
+        replayGainMode = ReplayGainMode(rawValue: defaults.string(forKey: "replayGainMode") ?? "") ?? .off
+        replayGainPreamp = defaults.object(forKey: "replayGainPreamp") as? Double ?? 0
+        preventClipping = defaults.object(forKey: "replayGainPreventClipping") as? Bool ?? true
+        analyzeLoudness = defaults.object(forKey: "replayGainAnalyze") as? Bool ?? true
 
         engine.volume = Float(volume)
         engine.matchSampleRate = matchSampleRate
         engine.gapless = gapless
+        engine.exclusiveMode = exclusiveMode
         engine.onFinished = { [weak self] in self?.trackFinished() }
         engine.onAdvance = { [weak self] track in self?.didAdvance(to: track) }
+        engine.gainProvider = { [weak self] track in self?.replayGain(for: track) ?? 0 }
         // Only offer a Drive track for gapless scheduling once its file is on disk.
         engine.nextTrackProvider = { [weak self] in
             guard let next = self?.upcomingTrack else { return nil }
@@ -195,7 +257,7 @@ final class PlayerModel: ObservableObject {
         guard let track = queue.first(where: { $0.id == id }) else { return }
         guard track.isRemote, !AudioCache.shared.contains(track.url) else {
             pendingID = nil
-            start(track)
+            startWhenMeasured(track)
             return
         }
         // Drive track not downloaded yet: show it as current, fetch, then start.
@@ -218,12 +280,47 @@ final class PlayerModel: ObservableObject {
             }
             guard pendingID == id else { return } // the user picked something else meanwhile
             pendingID = nil
+            startWhenMeasured(track)
+        }
+    }
+
+    /// Starts a track, first measuring its loudness if ReplayGain needs it (a fraction of a
+    /// second per file; measurements are remembered).
+    private func startWhenMeasured(_ track: Track) {
+        guard needsMeasurement(track), !hasMeasurement(for: track) else {
+            start(track)
+            return
+        }
+        let id = track.id
+        if currentID != id {
+            engine.stop()
+            isPlaying = false
+            setCurrent(track)
+            updateNowPlaying()
+        }
+        pendingID = id
+        isMeasuringLoudness = true
+        Task {
+            // Don't hold playback up for long if a file is slow to decode.
+            let measured = Task { await measure(albumOf: track, priority: .userInitiated) }
+            let timeout = Task { try? await Task.sleep(for: .seconds(5)) }
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await measured.value }
+                group.addTask { await timeout.value }
+                await group.next()
+                group.cancelAll()
+            }
+            timeout.cancel()
+            isMeasuringLoudness = false
+            guard pendingID == id else { return }
+            pendingID = nil
             start(track)
         }
     }
 
     private func start(_ track: Track) {
         do {
+            gainIsProvisional = needsMeasurement(track) && !hasMeasurement(for: track)
             try engine.load(track)
             engine.play()
             setCurrent(track)
@@ -243,6 +340,7 @@ final class PlayerModel: ObservableObject {
             loadRemoteDetails(track)
         }
         if let next = upcomingTrack { drive.prefetch(next) }
+        measureQueueInBackground()
     }
 
     /// Reads cover art and exact format from a downloaded Drive file.
@@ -267,8 +365,13 @@ final class PlayerModel: ObservableObject {
         let album = track.album.isEmpty ? [] : drive.library.filter {
             $0.album == track.album && ($0.albumArtist ?? $0.artist) == (track.albumArtist ?? track.artist)
         }
-        let tracks = album.isEmpty ? [track] : album
-        let startIndex = tracks.firstIndex { $0.id == track.id } ?? 0
+        play(tracks: album.isEmpty ? [track] : album, startingAt: track)
+    }
+
+    /// Replaces the queue with `tracks` and plays from `start`.
+    func play(tracks: [Track], startingAt start: Track) {
+        guard !tracks.isEmpty else { return }
+        let startIndex = tracks.firstIndex { $0.id == start.id } ?? 0
         let copies = tracks.map { $0.copyWithNewID() }
         queue = copies
         selection = []
@@ -327,6 +430,11 @@ final class PlayerModel: ObservableObject {
         updateNowPlaying()
     }
 
+    /// Gives an exclusively held output device back (on quit).
+    func releaseOutput() {
+        engine.releaseDevice()
+    }
+
     func stop() {
         pendingID = nil
         engine.stop()
@@ -337,10 +445,143 @@ final class PlayerModel: ObservableObject {
         updateNowPlaying()
     }
 
+    // MARK: - ReplayGain
+
+    /// The gain for a track under the current settings: tags first, then measured loudness.
+    func replayGain(for track: Track) -> Float {
+        guard replayGainMode != .off else { return 0 }
+        var gain: Double?
+        var peak: Double?
+        let tags = track.replayGain
+        if replayGainMode == .album {
+            if let albumGain = tags?.albumGain {
+                gain = albumGain
+                peak = tags?.albumPeak ?? tags?.trackPeak
+            } else if analyzeLoudness, let album = albumMeasurement(for: track) {
+                gain = album.gain
+                peak = album.peak
+            }
+        }
+        if gain == nil {
+            if let trackGain = tags?.trackGain {
+                gain = trackGain
+                peak = tags?.trackPeak
+            } else if analyzeLoudness, let measured = loudness[track.url], let measuredGain = measured.gain {
+                gain = measuredGain
+                peak = measured.peak
+            }
+        }
+        guard var value = gain else { return 0 }
+        value += replayGainPreamp
+        if preventClipping, let peak, peak > 0 {
+            value = min(value, -20 * log10(peak))
+        }
+        return Float((value * 100).rounded() / 100)
+    }
+
+    private func needsMeasurement(_ track: Track) -> Bool {
+        guard replayGainMode != .off, analyzeLoudness else { return false }
+        let tags = track.replayGain
+        return replayGainMode == .album ? tags?.albumGain == nil && tags?.trackGain == nil : tags?.trackGain == nil
+    }
+
+    private func hasMeasurement(for track: Track) -> Bool {
+        if replayGainMode == .album, let key = albumKey(track) {
+            return albumSiblings(key).allSatisfy { loudness[$0] != nil || !FileManager.default.fileExists(atPath: $0.path) }
+        }
+        return loudness[track.url] != nil
+    }
+
+    private func albumKey(_ track: Track) -> String? {
+        track.album.isEmpty ? nil : "\(track.albumArtist ?? track.artist)|\(track.album)"
+    }
+
+    /// Files in the queue from the same album (each once).
+    private func albumSiblings(_ key: String) -> [URL] {
+        var seen = Set<URL>()
+        return queue.filter { albumKey($0) == key }.map(\.url).filter { seen.insert($0).inserted }
+    }
+
+    private func albumMeasurement(for track: Track) -> (gain: Double, peak: Double)? {
+        let files = albumKey(track).map(albumSiblings) ?? [track.url]
+        let measured = files.compactMap { loudness[$0] }
+        guard !measured.isEmpty, let lufs = LoudnessAnalysis.integratedLoudness(of: measured) else { return nil }
+        return (LoudnessAnalysis.referenceLoudness - lufs, measured.map(\.peak).max() ?? 1)
+    }
+
+    /// Measures a track, plus the rest of its album in the queue when album gain is on.
+    private func measure(albumOf track: Track, priority: TaskPriority) async {
+        var files = [track.url]
+        if replayGainMode == .album, let key = albumKey(track) { files = albumSiblings(key) }
+        let missing = files.filter { loudness[$0] == nil && FileManager.default.fileExists(atPath: $0.path) }
+        await withTaskGroup(of: (URL, LoudnessAnalysis?).self) { group in
+            for url in missing {
+                group.addTask { (url, await LoudnessStore.shared.analysis(for: url, priority: priority)) }
+            }
+            for await (url, analysis) in group {
+                if let analysis { loudness[url] = analysis }
+            }
+        }
+    }
+
+    /// Measures everything in the queue that isn't measured yet, one file at a time, so the
+    /// next track's gain is ready before it plays.
+    private func measureQueueInBackground() {
+        guard replayGainMode != .off, analyzeLoudness, measureTask == nil else { return }
+        measureTask = Task {
+            defer { measureTask = nil }
+            var index = 0
+            while index < queue.count {
+                let track = queue[index]
+                index += 1
+                guard track.replayGain?.trackGain == nil || replayGainMode == .album,
+                      loudness[track.url] == nil,
+                      FileManager.default.fileExists(atPath: track.url.path),
+                      let analysis = await LoudnessStore.shared.analysis(for: track.url)
+                else { continue }
+                loudness[track.url] = analysis
+                if gainIsProvisional, track.url == currentTrack?.url {
+                    gainIsProvisional = false
+                    refreshGain()
+                }
+                if Task.isCancelled { return }
+            }
+        }
+    }
+
+    private func replayGainSettingsChanged() {
+        refreshGain()
+        measureQueueInBackground()
+    }
+
+    private func refreshGain() {
+        engine.refreshGain()
+        appliedGain = engine.appliedGain
+    }
+
     private func setCurrent(_ track: Track) {
         currentID = track.id
         currentArtwork = track.artwork.flatMap(NSImage.init(data:))
         currentTime = 0
+        if currentArtwork == nil, !track.isRemote { loadArtwork(for: track) }
+    }
+
+    /// Library tracks don't carry their artwork: use the album's cover thumbnail, or read
+    /// the picture from the file.
+    private func loadArtwork(for track: Track) {
+        let cover = LocalLibrary.artworkURL(forAlbum: LocalLibrary.albumKey(for: track))
+        if let image = NSImage(contentsOf: cover) {
+            currentArtwork = image
+            return
+        }
+        let id = track.id
+        Task {
+            guard let full = await TrackLoader.load(url: track.url), let data = full.artwork,
+                  currentID == id
+            else { return }
+            currentArtwork = NSImage(data: data)
+            updateNowPlaying()
+        }
     }
 
     /// The engine ran straight on into the next track without stopping.
@@ -359,6 +600,9 @@ final class PlayerModel: ObservableObject {
         } else {
             isPlaying = false
             currentTime = duration
+            // Nothing left to play: let other apps use the device again.
+            engine.releaseDevice()
+            refreshOutputInfo()
             updateNowPlaying()
         }
     }
@@ -367,7 +611,7 @@ final class PlayerModel: ObservableObject {
         guard !isScrubbing, currentID != nil, pendingID == nil else { return }
         currentTime = engine.currentTime
         // Keep the device/rate label honest if something else changes the hardware rate.
-        if engine.outputSampleRate != outputSampleRate { refreshOutputInfo() }
+        if engine.outputSampleRate != outputSampleRate || engine.isExclusive != isExclusive { refreshOutputInfo() }
     }
 
     private func refreshOutputInfo() {
@@ -375,6 +619,8 @@ final class PlayerModel: ObservableObject {
         outputSampleRate = engine.outputSampleRate > 0
             ? engine.outputSampleRate
             : OutputDevice.systemDefault()?.nominalSampleRate ?? 0
+        isExclusive = engine.isExclusive
+        outputFormat = engine.exclusiveFormat?.sampleDescription
     }
 
     // MARK: - Now Playing & media keys
@@ -401,6 +647,7 @@ final class PlayerModel: ObservableObject {
     }
 
     private func updateNowPlaying() {
+        appliedGain = currentID == nil ? 0 : engine.appliedGain
         discord.update(track: currentTrack, isPlaying: isPlaying, elapsed: currentTime)
         let center = MPNowPlayingInfoCenter.default()
         guard let track = currentTrack else {

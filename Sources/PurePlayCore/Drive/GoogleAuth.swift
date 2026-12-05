@@ -39,7 +39,8 @@ public enum GoogleAuthError: LocalizedError, Equatable {
 /// server on 127.0.0.1, with PKCE. The refresh token is kept in the login keychain.
 public actor GoogleAuth {
     public static let scope = "https://www.googleapis.com/auth/drive.readonly"
-    private static let keychainService = "app.pureplay.player.google"
+    /// "app.pureplay.player.google" for the app; a copy with another bundle id keeps its own.
+    private static let keychainService = (Bundle.main.bundleIdentifier ?? "app.pureplay.player") + ".google"
     private static let keychainAccount = "refresh_token"
 
     private var config: GoogleOAuthConfig?
