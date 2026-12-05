@@ -188,6 +188,8 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            UpdatesSettingsSection()
+
             Section {
                 TextField("Client ID", text: $drive.clientID, prompt: Text("1234…apps.googleusercontent.com"))
                 SecureField("Client secret", text: $drive.clientSecret, prompt: Text("GOCSPX-…"))
@@ -266,6 +268,22 @@ struct DiscordSettingsSection: View {
         case .connected: .green
         case .failed: .red
         default: .secondary
+        }
+    }
+}
+
+struct UpdatesSettingsSection: View {
+    @EnvironmentObject private var updater: Updater
+
+    var body: some View {
+        if updater.isAvailable {
+            Section("Updates") {
+                Toggle("Check for updates automatically", isOn: $updater.automaticallyChecks)
+                LabeledContent("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")") {
+                    Button("Check Now") { updater.checkForUpdates() }
+                        .disabled(!updater.canCheckForUpdates)
+                }
+            }
         }
     }
 }

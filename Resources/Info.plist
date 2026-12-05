@@ -24,6 +24,14 @@
     <string>NSApplication</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>SUFeedURL</key>
+    <string>https://github.com/ariffrahimin/pureplay/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>uhrZ+Q7gqAUlk52ussXG59tC5lK5ULB50lmuDxwuG9o=</string>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
+    <key>SUVerifyUpdateBeforeExtraction</key>
+    <true/>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

@@ -6,6 +6,7 @@
 - **Gapless playback** between tracks.
 - **Google Drive:** sign in with read-only access and play music straight from your Drive, with an offline cache. Setup guide: [docs/GOOGLE_DRIVE_SETUP.md](https://github.com/ariffrahimin/pureplay/blob/main/docs/GOOGLE_DRIVE_SETUP.md)
 - **Discord status:** show "Listening to PurePlay" with the song, artist, album cover and a progress bar on your Discord profile. Setup guide: [docs/DISCORD_SETUP.md](https://github.com/ariffrahimin/pureplay/blob/main/docs/DISCORD_SETUP.md)
+- **Automatic updates:** PurePlay now checks for new versions and installs them in one click (PurePlay → Check for Updates…). This version is the last one you need to install by hand.
 - Reads FLAC tags and cover art, and shows each track's format (e.g. `FLAC · 24-bit · 96 kHz`).
 - Drag-and-drop queue, media keys and Now Playing in Control Center, and repeat modes.
 

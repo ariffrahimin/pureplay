@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds a release binary and wraps it in build/PurePlay.app (ad-hoc signed).
+# Builds a release binary and wraps it in build/PurePlay.app (ad-hoc signed), with the
+# Sparkle framework embedded for in-app updates.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,6 +17,12 @@ if [[ -f Resources/AppIcon.icns ]]; then
     /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$APP/Contents/Info.plist"
 fi
 
+# Sparkle (in-app updates). Its framework keeps Sparkle's own signature; ditto keeps the
+# framework's symlinks intact.
+mkdir -p "$APP/Contents/Frameworks"
+ditto "$BIN_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+
 codesign --force --sign - "$APP"
+codesign --verify --deep --strict "$APP"
 echo "Built $APP"
 echo "Install with:  cp -R $APP /Applications/"

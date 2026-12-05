@@ -15,7 +15,7 @@
   <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple%20Silicon-M1%2B-555555">
   <img alt="Swift 5.10" src="https://img.shields.io/badge/Swift-5.10-F05138?logo=swift&logoColor=white">
   <img alt="SwiftUI + AVAudioEngine" src="https://img.shields.io/badge/SwiftUI-AVAudioEngine-0A84FF">
-  <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-2EA44F">
+  <img alt="Dependencies: Sparkle" src="https://img.shields.io/badge/dependencies-Sparkle-2EA44F">
 </p>
 
 <p align="center">
@@ -46,6 +46,7 @@
 | 🎮 **Discord status** | "Listening to PurePlay" on your Discord profile, with the song, artist, album cover and a progress bar, like Spotify's. |
 | 🏷️ **Tags & artwork** | Reads FLAC Vorbis comments and embedded cover art directly, and AVFoundation tags for other formats. |
 | 🔍 **Know what you hear** | Shows each track's format (`FLAC · 24-bit · 96 kHz · Stereo`) and the output device playing it. |
+| 🔄 **Automatic updates** | PurePlay checks for new versions and installs them in one click, with signed updates (Sparkle). |
 | 🎛️ **Mac-native** | Drag-and-drop queue, ⌘O and Finder's *Open With*, media keys, Now Playing in Control Center, and repeat off/all/one. |
 
 **Formats:** FLAC, ALAC, WAV and AIFF. MP3 and AAC play too.
@@ -88,6 +89,8 @@ While music plays, your Discord profile shows **Listening to PurePlay** with the
 2. Drag **PurePlay** into **Applications**.
 3. PurePlay isn't notarized yet, so the first time you open it macOS may say it can't verify the developer. Go to **System Settings → Privacy & Security**, click **Open Anyway** and confirm. After that it opens normally.
 
+After that, PurePlay keeps itself up to date: it checks once a day, and **PurePlay → Check for Updates…** checks right away. You can turn automatic checks off in **Settings → Updates**. (Versions before 0.3.0 don't have the updater, so install 0.3.0 from the DMG once.)
+
 > **Requirements:** a Mac with Apple Silicon (M1 or newer) running macOS 14 Sonoma or later.
 
 ## 🛠️ Build from source
@@ -120,14 +123,14 @@ The DMG has the usual drag-to-Applications layout, plus a short note on opening 
 
 <br>
 
-GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)) builds the DMG on every push to `main` and attaches it to the run as an artifact. To publish a release, push a version tag:
+GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)) builds the DMG on every push to `main` and attaches it to the run as an artifact. To publish a release, update [`.github/release-notes.md`](.github/release-notes.md) and push a version tag:
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
-The workflow takes the version from the tag, builds `PurePlay-0.2.0.dmg` and publishes a GitHub Release using [`.github/release-notes.md`](.github/release-notes.md).
+The workflow takes the version from the tag, builds `PurePlay-0.3.0.dmg`, signs it for in-app updates and publishes a GitHub Release with the update feed (`appcast.xml`). It needs the `SPARKLE_PRIVATE_KEY` repository secret, which you set up once. Details: **[docs/RELEASING.md](docs/RELEASING.md)**.
 
 </details>
 
@@ -189,12 +192,12 @@ swift run pureplay-probe --cover "Artist" "Album"   # the album cover URL Discor
 Sources/PurePlayCore/   FLAC parser, Track loading, PlaybackEngine, OutputDevice (Core Audio)
   Drive/                Google sign-in (OAuth + PKCE), Drive API client, library sync, audio cache
   Discord/              Discord Rich Presence over local IPC, online album-cover lookup
-Sources/PurePlay/       SwiftUI app: PlayerModel, DriveModel, DiscordPresence, views, Settings, menu commands
+Sources/PurePlay/       SwiftUI app: PlayerModel, DriveModel, DiscordPresence, Updater, views, Settings, menus
 Sources/pureplay-probe/ CLI for inspecting files and headless playback
 Resources/              Info.plist (bundle info, file associations) and the app icon
-scripts/                bundle.sh, make-dmg.sh, make-icon.sh
-.github/workflows/      Release workflow (DMG build + GitHub Release)
-docs/                   Google Drive and Discord setup guides, README images
+scripts/                bundle.sh, make-dmg.sh, make-icon.sh, make-appcast.sh, update-signing.swift
+.github/workflows/      Release workflow (DMG build, update feed, GitHub Release)
+docs/                   Setup guides (Google Drive, Discord), release guide, README images
 ```
 
 ## 🧭 Roadmap

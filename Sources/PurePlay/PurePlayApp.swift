@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct PurePlayApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = PlayerModel.shared
+    @StateObject private var updater = Updater.shared
 
     var body: some Scene {
         Window("PurePlay", id: "main") {
@@ -29,12 +30,19 @@ struct PurePlayApp: App {
                 .frame(minWidth: 760, minHeight: 480)
         }
         .defaultSize(width: 980, height: 640)
-        .commands { PlayerCommands(model: model) }
+        .commands {
+            PlayerCommands(model: model)
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { updater.checkForUpdates() }
+                    .disabled(!updater.canCheckForUpdates)
+            }
+        }
 
         Settings {
             SettingsView()
                 .environmentObject(model.drive)
                 .environmentObject(model.discord)
+                .environmentObject(updater)
         }
     }
 }
