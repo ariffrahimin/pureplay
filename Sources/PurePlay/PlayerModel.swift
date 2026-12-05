@@ -64,6 +64,7 @@ final class PlayerModel: ObservableObject {
     }
 
     let drive = DriveModel()
+    let discord = DiscordPresence()
     private let engine = PlaybackEngine()
     private var timer: Timer?
 
@@ -400,6 +401,7 @@ final class PlayerModel: ObservableObject {
     }
 
     private func updateNowPlaying() {
+        discord.update(track: currentTrack, isPlaying: isPlaying, elapsed: currentTime)
         let center = MPNowPlayingInfoCenter.default()
         guard let track = currentTrack else {
             center.nowPlayingInfo = nil

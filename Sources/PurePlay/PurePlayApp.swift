@@ -34,6 +34,7 @@ struct PurePlayApp: App {
         Settings {
             SettingsView()
                 .environmentObject(model.drive)
+                .environmentObject(model.discord)
         }
     }
 }

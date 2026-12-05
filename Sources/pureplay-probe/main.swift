@@ -56,6 +56,37 @@ if args.first == "--oauth-selftest" {
     }
     exit(0)
 }
+// Looks up the online album cover PurePlay would show on Discord.
+//   pureplay-probe --cover "Artist" "Album"
+if args.first == "--cover", args.count >= 3 {
+    let url = await CoverArtLookup.shared.coverURL(artist: args[1], album: args[2])
+    print(url?.absoluteString ?? "No matching cover found.")
+    exit(0)
+}
+
+// Sets a test "Listening to" activity on Discord, holds it, then clears it.
+//   pureplay-probe --discord <application-id> [seconds]
+if args.first == "--discord", args.count >= 2 {
+    let rpc = DiscordRPC()
+    let seconds = args.count >= 3 ? Double(args[2]) ?? 15 : 15
+    let start = Date()
+    let activity = DiscordActivity(
+        details: "Morning Light", state: "Aurora Lane",
+        largeImage: "pureplay", largeText: "Sample Session · FLAC · 24-bit · 48 kHz",
+        start: start, end: start.addingTimeInterval(204)
+    )
+    do {
+        let user = try await rpc.setActivity(activity, clientID: args[1])
+        print("Connected as \(user.isEmpty ? "?" : user); showing a test activity for \(Int(seconds)) s…")
+        try await Task.sleep(for: .seconds(seconds))
+        try await rpc.setActivity(nil, clientID: args[1])
+        print("Cleared.")
+    } catch {
+        print("Discord: \(error.localizedDescription)")
+    }
+    exit(0)
+}
+
 guard let path = args.first, !path.hasPrefix("-") else {
     print("usage: pureplay-probe <file> [--play SECONDS] [--volume 0..1] [--seek SECONDS] [--no-match] [--next FILE] [--no-gapless]")
     exit(1)

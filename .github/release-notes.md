@@ -5,6 +5,7 @@
 - **Sample-rate matching:** the output device switches to each track's own rate (e.g. 96 kHz), so the audio isn't resampled. If the device can't do that rate, PurePlay tells you.
 - **Gapless playback** between tracks.
 - **Google Drive:** sign in with read-only access and play music straight from your Drive, with an offline cache. Setup guide: [docs/GOOGLE_DRIVE_SETUP.md](https://github.com/ariffrahimin/pureplay/blob/main/docs/GOOGLE_DRIVE_SETUP.md)
+- **Discord status:** show "Listening to PurePlay" with the song, artist, album cover and a progress bar on your Discord profile. Setup guide: [docs/DISCORD_SETUP.md](https://github.com/ariffrahimin/pureplay/blob/main/docs/DISCORD_SETUP.md)
 - Reads FLAC tags and cover art, and shows each track's format (e.g. `FLAC · 24-bit · 96 kHz`).
 - Drag-and-drop queue, media keys and Now Playing in Control Center, and repeat modes.
 

@@ -6,7 +6,8 @@
 
 <p align="center">
   <b>A small, native macOS player for lossless music.</b><br>
-  FLAC · ALAC · WAV · AIFF, played at the file's own sample rate, gaplessly, from your Mac or your Google Drive.
+  FLAC · ALAC · WAV · AIFF, played at the file's own sample rate, gaplessly, from your Mac or your Google Drive.<br>
+  And it shows what you're listening to on Discord.
 </p>
 
 <p align="center">
@@ -24,6 +25,8 @@
   &nbsp;·&nbsp;
   <a href="docs/GOOGLE_DRIVE_SETUP.md">Google Drive setup</a>
   &nbsp;·&nbsp;
+  <a href="docs/DISCORD_SETUP.md">Discord setup</a>
+  &nbsp;·&nbsp;
   <a href="#build-from-source">Build from source</a>
 </p>
 
@@ -40,6 +43,7 @@
 | 🎚️ **Native sample rate** | Before each track starts, the output device switches to that track's sample rate, so a 24/96 FLAC reaches your DAC at 96 kHz instead of being converted. |
 | 🔁 **Gapless playback** | The next track is lined up about 8 seconds early and starts the instant the current one ends. Live albums and continuous mixes have no silence between tracks. |
 | ☁️ **Google Drive** | Sign in (read-only) and your Drive's music becomes a searchable library. Tracks stream on demand into an offline cache. |
+| 🎮 **Discord status** | "Listening to PurePlay" on your Discord profile, with the song, artist, album cover and a progress bar, like Spotify's. |
 | 🏷️ **Tags & artwork** | Reads FLAC Vorbis comments and embedded cover art directly, and AVFoundation tags for other formats. |
 | 🔍 **Know what you hear** | Shows each track's format (`FLAC · 24-bit · 96 kHz · Stereo`) and the output device playing it. |
 | 🎛️ **Mac-native** | Drag-and-drop queue, ⌘O and Finder's *Open With*, media keys, Now Playing in Control Center, and repeat off/all/one. |
@@ -69,6 +73,14 @@ Your Drive's music shows up as a library you can search and play:
 - **Stays current.** The library re-checks Drive every 10 minutes.
 
 You need to create your own free Google OAuth client once. Follow **[docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md)**.
+
+## 🎮 Discord
+
+While music plays, your Discord profile shows **Listening to PurePlay** with the song, the artist, the album cover and a progress bar. It disappears when you pause or quit.
+
+- Works with the Discord desktop app through Rich Presence. PurePlay never sees your Discord login.
+- Covers are found online by artist and album (iTunes Search, then MusicBrainz). Only exact matches are used; otherwise it shows the PurePlay logo. You can turn the lookup off.
+- Turn it on in **Settings → Discord**. You need a free Discord application ID, which takes about two minutes to create: **[docs/DISCORD_SETUP.md](docs/DISCORD_SETUP.md)**.
 
 ## 📦 Install
 
@@ -148,6 +160,8 @@ swift run pureplay-probe ~/Music/track.flac --play 5 --volume 0 --seek 60
 swift run pureplay-probe a.flac --next b.flac --play 16 --seek 170 --volume 0   # check the a→b transition
 swift run pureplay-probe track.flac --ranged        # bytes a Drive library scan reads from this file
 swift run pureplay-probe --oauth-selftest           # check the Google sign-in redirect flow, no account needed
+swift run pureplay-probe --discord <application-id> 30   # show a test "Listening to" card on Discord
+swift run pureplay-probe --cover "Artist" "Album"   # the album cover URL Discord would show
 ```
 
 </details>
@@ -159,7 +173,7 @@ swift run pureplay-probe --oauth-selftest           # check the Google sign-in r
 | <kbd>Space</kbd> | Play / Pause |
 | <kbd>⌘</kbd> <kbd>→</kbd> / <kbd>⌘</kbd> <kbd>←</kbd> | Next / Previous |
 | <kbd>⌘</kbd> <kbd>O</kbd> | Add music |
-| <kbd>⌘</kbd> <kbd>,</kbd> | Settings (Google Drive, offline cache) |
+| <kbd>⌘</kbd> <kbd>,</kbd> | Settings (Google Drive, Discord, offline cache) |
 | <kbd>⌫</kbd> | Remove selected from queue |
 | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>⌫</kbd> | Clear queue |
 
@@ -174,12 +188,13 @@ swift run pureplay-probe --oauth-selftest           # check the Google sign-in r
 ```
 Sources/PurePlayCore/   FLAC parser, Track loading, PlaybackEngine, OutputDevice (Core Audio)
   Drive/                Google sign-in (OAuth + PKCE), Drive API client, library sync, audio cache
-Sources/PurePlay/       SwiftUI app: PlayerModel, DriveModel, views, Settings, menu commands
+  Discord/              Discord Rich Presence over local IPC, online album-cover lookup
+Sources/PurePlay/       SwiftUI app: PlayerModel, DriveModel, DiscordPresence, views, Settings, menu commands
 Sources/pureplay-probe/ CLI for inspecting files and headless playback
 Resources/              Info.plist (bundle info, file associations) and the app icon
 scripts/                bundle.sh, make-dmg.sh, make-icon.sh
 .github/workflows/      Release workflow (DMG build + GitHub Release)
-docs/                   Google Drive setup guide and README images
+docs/                   Google Drive and Discord setup guides, README images
 ```
 
 ## 🧭 Roadmap

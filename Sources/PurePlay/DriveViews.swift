@@ -218,6 +218,8 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            DiscordSettingsSection()
+
             Section("Offline Cache") {
                 Picker("Keep up to", selection: $drive.cacheLimitGB) {
                     ForEach(DriveModel.cacheLimitChoices, id: \.self) { Text("\($0) GB").tag($0) }
@@ -234,5 +236,36 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 520)
         .onAppear { drive.refreshCacheState() }
+    }
+}
+
+struct DiscordSettingsSection: View {
+    @EnvironmentObject private var discord: DiscordPresence
+
+    var body: some View {
+        Section {
+            Toggle("Show what’s playing on Discord", isOn: $discord.isEnabled)
+            TextField("Application ID", text: $discord.applicationID, prompt: Text("123456789012345678"))
+            Toggle("Look up album covers online", isOn: $discord.lookUpCovers)
+            LabeledContent("Status") {
+                Text(discord.status.description)
+                    .foregroundStyle(statusColor)
+                    .multilineTextAlignment(.trailing)
+            }
+        } header: {
+            Text("Discord")
+        } footer: {
+            Text("Shows “Listening to” with the song, artist and a progress bar on your Discord profile while music plays. Needs the Discord app running and your own free Discord application. Setup guide: docs/DISCORD_SETUP.md in the PurePlay repo. Cover lookup sends the artist and album name to Apple’s iTunes Search.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var statusColor: Color {
+        switch discord.status {
+        case .connected: .green
+        case .failed: .red
+        default: .secondary
+        }
     }
 }
