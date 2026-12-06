@@ -114,6 +114,8 @@ struct DriveLibraryTable: View {
         Table(drive.filteredLibrary, selection: $drive.selection) {
             TableColumn("") { track in CloudStatusIcon(track: track) }
                 .width(18)
+            TableColumn("") { track in HeartButton(tracks: [track]) }
+                .width(20)
             TableColumn("#") { track in
                 Text(track.trackNumber.map(String.init) ?? "").foregroundStyle(.secondary)
             }
@@ -136,6 +138,8 @@ struct DriveLibraryTable: View {
             Button("Play") { if let first = tracks.first { model.playFromLibrary(first) } }
             Button("Play Next") { model.playNext(tracks) }
             Button("Add to Queue") { model.enqueue(tracks) }
+            Divider()
+            PlaylistMenuItems(tracks: tracks)
             Divider()
             Button("Download for Offline") { tracks.forEach(drive.prefetch) }
             Button("Open in Google Drive") { tracks.first.map(drive.openInDrive) }

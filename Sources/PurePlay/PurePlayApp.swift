@@ -33,11 +33,12 @@ struct PurePlayApp: App {
                 .environmentObject(model)
                 .environmentObject(model.drive)
                 .environmentObject(model.library)
+                .environmentObject(model.playlists)
                 .frame(minWidth: 760, minHeight: 480)
         }
         .defaultSize(width: 980, height: 640)
         .commands {
-            PlayerCommands(model: model)
+            PlayerCommands(model: model, playlists: model.playlists)
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { updater.checkForUpdates() }
                     .disabled(!updater.canCheckForUpdates)
@@ -57,6 +58,7 @@ struct PurePlayApp: App {
 
 struct PlayerCommands: Commands {
     @ObservedObject var model: PlayerModel
+    @ObservedObject var playlists: PlaylistsModel
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -70,6 +72,14 @@ struct PlayerCommands: Commands {
                 .keyboardShortcut(.rightArrow)
             Button("Previous Track") { model.previous() }
                 .keyboardShortcut(.leftArrow)
+            Divider()
+            Button(model.currentTrack.map(playlists.isLiked) == true ? "Remove from Liked Music" : "Like Song") {
+                if let track = model.currentTrack { playlists.toggleLike([track]) }
+            }
+            .keyboardShortcut("l")
+            .disabled(model.currentTrack == nil)
+            Button("New Playlist…") { playlists.beginNewPlaylist() }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
             Divider()
             Picker("Repeat", selection: $model.repeatMode) {
                 ForEach(PlayerModel.RepeatMode.allCases) { Text($0.rawValue).tag($0) }

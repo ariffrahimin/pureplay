@@ -151,6 +151,8 @@ struct AlbumMenu: View {
         Button("Play Next") { model.playNext(album.tracks) }
         Button("Add to Queue") { model.enqueue(album.tracks) }
         Divider()
+        PlaylistMenuItems(tracks: album.tracks)
+        Divider()
         Button("Show in Finder") { library.showInFinder(album.tracks) }
     }
 }
@@ -189,6 +191,14 @@ struct AlbumDetailView: View {
                         .buttonStyle(.borderedProminent)
                         Button("Play Next") { model.playNext(album.tracks) }
                         Button("Add to Queue") { model.enqueue(album.tracks) }
+                        Menu {
+                            PlaylistMenuItems(tracks: album.tracks)
+                        } label: {
+                            Image(systemName: "ellipsis")
+                        }
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
                     }
                     .padding(.top, 4)
                 }
@@ -205,6 +215,8 @@ struct AlbumDetailView: View {
                     }
                 }
                 .width(18)
+                TableColumn("") { track in HeartButton(tracks: [track]) }
+                    .width(20)
                 TableColumn("#") { track in
                     Text(track.trackNumber.map(String.init) ?? "").foregroundStyle(.secondary)
                 }
@@ -256,6 +268,8 @@ struct LibrarySongsTable: View {
                 }
             }
             .width(18)
+            TableColumn("") { track in HeartButton(tracks: [track]) }
+                .width(20)
             TableColumn("Title", value: \.title)
             TableColumn("Artist", value: \.artist)
             TableColumn("Album", value: \.album)
@@ -312,6 +326,8 @@ struct TrackMenu: View {
         Button("Play", action: playAction)
         Button("Play Next") { model.playNext(tracks) }
         Button("Add to Queue") { model.enqueue(tracks) }
+        Divider()
+        PlaylistMenuItems(tracks: tracks)
         Divider()
         Button("Show in Finder") { library.showInFinder(tracks) }
     }

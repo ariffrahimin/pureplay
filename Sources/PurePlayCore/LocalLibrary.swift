@@ -37,13 +37,11 @@ public struct LibraryAlbum: Identifiable, Hashable, Sendable {
 /// files that are new or whose size or modification date changed.
 public enum LocalLibrary {
     public static var storeURL: URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appending(path: "PurePlay/library.json")
+        AppPaths.support.appending(path: "library.json")
     }
 
     public static var artworkDirectory: URL {
-        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        return caches.appending(path: "app.pureplay.player/Artwork", directoryHint: .isDirectory)
+        AppPaths.caches.appending(path: "Artwork", directoryHint: .isDirectory)
     }
 
     public static func loadSaved() -> [LibraryEntry] {

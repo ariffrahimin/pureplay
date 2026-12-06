@@ -9,7 +9,7 @@ final class PlayerModel: ObservableObject {
     static let shared = PlayerModel()
 
     enum Pane: String, CaseIterable, Identifiable {
-        case queue = "Queue", library = "Library", drive = "Google Drive"
+        case queue = "Queue", library = "Library", playlists = "Playlists", drive = "Google Drive"
         var id: String { rawValue }
     }
 
@@ -114,6 +114,7 @@ final class PlayerModel: ObservableObject {
 
     let drive = DriveModel()
     let library = LibraryModel()
+    private(set) lazy var playlists = PlaylistsModel(library: library, drive: drive)
     let discord = DiscordPresence()
     private let engine = PlaybackEngine()
     private var timer: Timer?

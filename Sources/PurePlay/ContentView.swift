@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var model: PlayerModel
+    @EnvironmentObject private var playlists: PlaylistsModel
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,6 +15,7 @@ struct ContentView: View {
                 switch model.pane {
                 case .queue: QueueView()
                 case .library: LibraryView()
+                case .playlists: PlaylistsView()
                 case .drive: DriveLibraryView()
                 }
             }
@@ -52,6 +54,12 @@ struct ContentView: View {
                 .help("Switch the output device to each file's native sample rate (no resampling)")
             }
         }
+        .alert(playlists.namingTitle, isPresented: $playlists.isNaming) {
+            TextField("Name", text: $playlists.draftName)
+            Button(playlists.namingButton) { playlists.finishNaming() }
+                .keyboardShortcut(.defaultAction)
+            Button("Cancel", role: .cancel) {}
+        }
         .alert("Playback problem", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } }
@@ -74,9 +82,14 @@ struct NowPlayingView: View {
                 .frame(width: 150, height: 150)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(model.currentTrack?.title ?? "Not Playing")
-                    .font(.title2.weight(.semibold))
-                    .lineLimit(1)
+                HStack(spacing: 8) {
+                    Text(model.currentTrack?.title ?? "Not Playing")
+                        .font(.title2.weight(.semibold))
+                        .lineLimit(1)
+                    if let track = model.currentTrack {
+                        HeartButton(tracks: [track], size: 16)
+                    }
+                }
                 Text(subtitle)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -300,6 +313,8 @@ struct QueueView: View {
                 }
             }
             .width(18)
+            TableColumn("") { track in HeartButton(tracks: [track]) }
+                .width(20)
             TableColumn("#") { track in
                 Text(track.trackNumber.map(String.init) ?? "").foregroundStyle(.secondary)
             }
@@ -319,6 +334,8 @@ struct QueueView: View {
         }
         .contextMenu(forSelectionType: Track.ID.self) { ids in
             Button("Play") { if let id = ids.first { model.play(id) } }
+            Divider()
+            PlaylistMenuItems(tracks: model.queue.filter { ids.contains($0.id) })
             Button("Show in Finder") {
                 let urls = model.queue.filter { ids.contains($0.id) && !$0.isRemote }.map(\.url)
                 NSWorkspace.shared.activateFileViewerSelecting(urls)

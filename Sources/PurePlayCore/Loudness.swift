@@ -235,8 +235,7 @@ public actor LoudnessStore {
     private var saveTask: Task<Void, Never>?
 
     private let fileURL: URL = {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("PurePlay", isDirectory: true)
+        let base = AppPaths.support
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base.appendingPathComponent("loudness.json")
     }()

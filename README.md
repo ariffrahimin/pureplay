@@ -42,6 +42,7 @@
 | --- | --- |
 | 🎚️ **Native sample rate** | Before each track starts, the output device switches to that track's sample rate, so a 24/96 FLAC reaches your DAC at 96 kHz instead of being converted. |
 | 📚 **Music library** | Point PurePlay at your music folders and it builds an album grid with covers, a song list and instant search. New files show up by themselves. |
+| ❤️ **Playlists & Liked Music** | Make your own playlists from your library, Google Drive or the queue, and like songs with the heart; they collect in a Liked Music playlist. |
 | 🔊 **ReplayGain** | Optional: every song (or every album) at the same loudness, from ReplayGain tags or PurePlay's own EBU R128 measurement. |
 | 🔒 **Exclusive mode** | Optional: PurePlay takes the output device for itself (hog mode) and runs it in an integer format such as 24-bit, with no other app mixed in. |
 | 🔁 **Gapless playback** | The next track is lined up about 8 seconds early and starts the instant the current one ends. Live albums and continuous mixes have no silence between tracks. |
@@ -66,6 +67,8 @@
 **Queue.** Drop files or whole folders on the window. Folders are sorted by disc, then by track number.
 
 **Library.** Add folders in the Library tab or in **Settings → Library**. Albums are grouped by album artist and album title (files without an album tag are grouped by folder). Covers come from the files' embedded art or a `cover.jpg`/`folder.jpg` next to them. The index is saved, so later launches are instant and only new or changed files are read again. Double-click a song to play it with the rest of its album queued.
+
+**Playlists & Liked Music.** Click the heart next to any song (or press <kbd>⌘</kbd> <kbd>L</kbd> while it plays) to add it to **Liked Music**, newest first. To make a playlist, click **New Playlist** in the Playlists tab, or right-click songs or an album anywhere and choose **Add to Playlist → New Playlist…**. Drag songs within a playlist to reorder them, and press <kbd>⌫</kbd> to remove them. Playlists can hold songs from your library and from Google Drive. If a file is moved or deleted, it stays in the playlist with a warning sign and is skipped when playing.
 
 **ReplayGain.** Choose *Track* or *Album* in **Settings → Playback** or the **Playback** menu. PurePlay uses the file's `REPLAYGAIN_*` tags when there are any. Otherwise it measures the file itself (EBU R128 / ReplayGain 2.0, −18 LUFS, about a quarter of a second per track) and remembers the result. A pre-amp and clipping protection are included. The applied gain is shown next to the output device.
 
@@ -187,9 +190,11 @@ swift run pureplay-probe --formats                  # the output device's format
 | <kbd>Space</kbd> | Play / Pause |
 | <kbd>⌘</kbd> <kbd>→</kbd> / <kbd>⌘</kbd> <kbd>←</kbd> | Next / Previous |
 | <kbd>⌘</kbd> <kbd>O</kbd> | Add music |
+| <kbd>⌘</kbd> <kbd>L</kbd> | Like / unlike the playing song |
+| <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>N</kbd> | New playlist |
 | <kbd>⌘</kbd> <kbd>,</kbd> | Settings (library folders, playback, Google Drive, Discord) |
 | <kbd>Esc</kbd> | Back from an album to the library |
-| <kbd>⌫</kbd> | Remove selected from queue |
+| <kbd>⌫</kbd> | Remove selected from the queue or playlist |
 | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>⌫</kbd> | Clear queue |
 
 ## 🎧 Getting bit-perfect output
@@ -204,10 +209,11 @@ swift run pureplay-probe --formats                  # the output device's format
 
 ```
 Sources/PurePlayCore/   FLAC parser, Track loading, PlaybackEngine, OutputDevice (Core Audio, hog mode),
-                        LocalLibrary (folder scan, albums, covers), Loudness (EBU R128, ReplayGain)
+                        LocalLibrary (folder scan, albums, covers), Loudness (EBU R128, ReplayGain),
+                        Playlists (playlists and Liked Music), AppPaths (where data is saved)
   Drive/                Google sign-in (OAuth + PKCE), Drive API client, library sync, audio cache
   Discord/              Discord Rich Presence over local IPC, online album-cover lookup
-Sources/PurePlay/       SwiftUI app: PlayerModel, LibraryModel, DriveModel, DiscordPresence, Updater, views, Settings, menus
+Sources/PurePlay/       SwiftUI app: PlayerModel, LibraryModel, PlaylistsModel, DriveModel, DiscordPresence, Updater, views, Settings, menus
 Sources/pureplay-probe/ CLI for inspecting files and headless playback
 Resources/              Info.plist (bundle info, file associations) and the app icon
 scripts/                bundle.sh, make-dmg.sh, make-icon.sh, make-appcast.sh, update-signing.swift

@@ -7,8 +7,7 @@ public final class AudioCache: Sendable {
     public let directory: URL
 
     private init() {
-        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        directory = caches.appending(path: "app.pureplay.player/Drive", directoryHint: .isDirectory)
+        directory = AppPaths.caches.appending(path: "Drive", directoryHint: .isDirectory)
     }
 
     /// Where a Drive file is (or will be) cached. The name includes the revision,
@@ -63,8 +62,7 @@ public final class AudioCache: Sendable {
 /// and saved to disk so it shows instantly on the next launch.
 public enum DriveLibrary {
     public static var storeURL: URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appending(path: "PurePlay/drive-library.json")
+        AppPaths.support.appending(path: "drive-library.json")
     }
 
     public static func loadSaved() -> [Track] {
