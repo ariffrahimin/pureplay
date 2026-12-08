@@ -34,6 +34,14 @@ if args.first == "--soundcloud-selftest" {
 // Looks up a SoundCloud link with your own app credentials and shows whether each track has
 // a downloadable original.
 //   SOUNDCLOUD_CLIENT_ID=… SOUNDCLOUD_CLIENT_SECRET=… pureplay-probe --soundcloud-resolve <link>
+if args.first == "--soundcloud-download", args.count >= 3 {
+    exit(await runSoundCloudDownload(args[1], folder: args[2]))
+}
+
+if args.first == "--soundcloud-netcheck" {
+    exit(await runSoundCloudNetCheck())
+}
+
 if args.first == "--soundcloud-resolve", args.count >= 2 {
     exit(await runSoundCloudResolve(args[1]))
 }

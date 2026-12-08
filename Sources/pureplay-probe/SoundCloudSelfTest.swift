@@ -80,6 +80,25 @@ func runSoundCloudSelfTest() -> Int32 {
     check("user page rejected", (try? SoundCloudItem.decode(Data(#"{"kind":"user","id":3}"#.utf8))) == nil)
     check("disabled message", SoundCloudError.downloadsDisabled.errorDescription == "The uploader hasn't made this track downloadable, so there's no original file to save.")
 
+    // Honest labels for what was saved
+    func track(_ codec: String, rate: Double = 0, bits: Int? = nil) -> Track {
+        var t = Track(url: URL(fileURLWithPath: "/x.\(codec.lowercased())"))
+        t.codec = codec
+        t.sampleRate = rate
+        t.bitDepth = bits
+        t.channels = 2
+        return t
+    }
+    let flac24 = SavedDownload.makeLabel(format: .flac, track: track("FLAC", rate: 48000, bits: 24))
+    check("flac label", flac24.isLossless && flac24.label == "FLAC · 24-bit · 48 kHz · Stereo")
+    let mp3 = SavedDownload.makeLabel(format: .mp3, track: track("MP3", rate: 44100))
+    check("mp3 label", !mp3.isLossless && mp3.label == "MP3 — the uploader's original is lossy")
+    check("aac in m4a lossy", !SavedDownload.makeLabel(format: .m4a, track: track("AAC", rate: 44100)).isLossless)
+    check("alac in m4a lossless", SavedDownload.makeLabel(format: .m4a, track: track("ALAC", rate: 44100, bits: 16)).isLossless)
+    let unreadable = SavedDownload.makeLabel(format: .ogg, track: nil)
+    check("ogg without track", !unreadable.isLossless && unreadable.label == "OGG — the uploader's original is lossy")
+    check("flac without track", SavedDownload.makeLabel(format: .flac, track: nil).label == "FLAC")
+
     print(failures == 0 ? "All SoundCloud checks passed." : "\(failures) check(s) failed.")
     return failures == 0 ? 0 : 1
 }
@@ -110,6 +129,66 @@ func runSoundCloudResolve(_ input: String) async -> Int32 {
             do {
                 let url = try await client.originalFileURL(trackID: track.id)
                 print("    original at \(url.host() ?? "?")")
+            } catch {
+                print("    \(error.localizedDescription)")
+            }
+        }
+        return 0
+    } catch {
+        print(error.localizedDescription)
+        return 1
+    }
+}
+
+// Network check without SoundCloud credentials: a download that isn't audio, and one that's
+// cancelled, must leave nothing under the download folder.
+//   pureplay-probe --soundcloud-netcheck
+func runSoundCloudNetCheck() async -> Int32 {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appending(path: "sc-netcheck-\(UUID().uuidString)")
+    try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    func leftovers() -> [String] { (fm.subpaths(atPath: root.path) ?? []) }
+
+    let downloader = SoundCloudDownloader(client: await soundCloudClientFromEnvironment())
+    let page = URL(string: "https://example.com/")!
+    let fake = try! JSONDecoder().decode(SoundCloudTrack.self, from: Data(#"{"id":1,"title":"T","user":{"username":"U"}}"#.utf8))
+
+    do {
+        _ = try await downloader.save(from: page, track: fake, into: root) { _ in }
+        check("html rejected", false)
+    } catch SoundCloudError.badResponse {
+        check("html rejected", true)
+    } catch {
+        check("html rejected (got \(error))", false)
+    }
+    check("nothing left after html", leftovers().isEmpty)
+
+    let task = Task { try await downloader.save(from: page, track: fake, into: root) { _ in } }
+    task.cancel()
+    check("cancel throws", (try? await task.value) == nil)
+    check("nothing left after cancel", leftovers().isEmpty)
+
+    print(failures == 0 ? "All SoundCloud network checks passed." : "\(failures) check(s) failed.")
+    return failures == 0 ? 0 : 1
+}
+
+// Saves every downloadable original in a link into <folder>/SoundCloud/<Artist>/.
+//   SOUNDCLOUD_CLIENT_ID=… SOUNDCLOUD_CLIENT_SECRET=… pureplay-probe --soundcloud-download <link> <folder>
+func runSoundCloudDownload(_ input: String, folder: String) async -> Int32 {
+    guard let link = SoundCloudLink.normalize(input) else {
+        print(SoundCloudError.badLink.localizedDescription)
+        return 1
+    }
+    let client = await soundCloudClientFromEnvironment()
+    let downloader = SoundCloudDownloader(client: client)
+    let root = URL(fileURLWithPath: folder, isDirectory: true)
+    do {
+        for track in try await client.resolve(link).tracks {
+            print("\(track.artistName) – \(track.displayTitle)")
+            do {
+                let saved = try await downloader.download(track, into: root) { _ in }
+                print("    ✓ \(saved.label)\n    \(saved.url.path)")
             } catch {
                 print("    \(error.localizedDescription)")
             }
