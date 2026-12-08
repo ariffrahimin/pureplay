@@ -34,11 +34,12 @@ struct PurePlayApp: App {
                 .environmentObject(model.drive)
                 .environmentObject(model.library)
                 .environmentObject(model.playlists)
+                .environmentObject(model.soundCloud)
                 .frame(minWidth: 760, minHeight: 480)
         }
         .defaultSize(width: 980, height: 640)
         .commands {
-            PlayerCommands(model: model, playlists: model.playlists)
+            PlayerCommands(model: model, playlists: model.playlists, soundCloud: model.soundCloud)
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { updater.checkForUpdates() }
                     .disabled(!updater.canCheckForUpdates)
@@ -51,6 +52,7 @@ struct PurePlayApp: App {
                 .environmentObject(model.drive)
                 .environmentObject(model.discord)
                 .environmentObject(model.library)
+                .environmentObject(model.soundCloud)
                 .environmentObject(updater)
         }
     }
@@ -59,11 +61,14 @@ struct PurePlayApp: App {
 struct PlayerCommands: Commands {
     @ObservedObject var model: PlayerModel
     @ObservedObject var playlists: PlaylistsModel
+    @ObservedObject var soundCloud: SoundCloudModel
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("Add Music…") { model.presentOpenPanel() }
                 .keyboardShortcut("o")
+            Button("Download from SoundCloud…") { soundCloud.isSheetPresented = true }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
         }
         CommandMenu("Playback") {
             Button(model.isPlaying ? "Pause" : "Play") { model.togglePlayPause() }

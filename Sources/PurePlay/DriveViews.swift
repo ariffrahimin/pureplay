@@ -228,6 +228,8 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            SoundCloudSettingsSection()
+
             DiscordSettingsSection()
 
             Section("Offline Cache") {
