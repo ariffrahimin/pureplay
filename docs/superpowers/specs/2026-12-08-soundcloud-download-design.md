@@ -1,5 +1,7 @@
 # SoundCloud download — design
 
+> **Withdrawn in 0.6.1.** This feature shipped in 0.6.0 and was removed in 0.6.1. SoundCloud's API terms forbid "downloading or storing of any audio content of SoundCloud", including originals an uploader made downloadable, and creating an API app requires Artist Pro. The route this design assumed was allowed isn't. Download originals with the **Download file** button on soundcloud.com instead.
+
 ## Intent
 
 Get music from SoundCloud into PurePlay as files on disk, in the best quality SoundCloud

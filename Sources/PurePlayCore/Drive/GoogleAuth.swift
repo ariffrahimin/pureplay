@@ -378,12 +378,12 @@ enum Keychain {
     }
 
     @discardableResult
-    static func write(_ value: String, service: String, account: String, label: String = "PurePlay – Google Drive") -> Bool {
+    static func write(_ value: String, service: String, account: String) -> Bool {
         delete(service: service, account: account)
         var attributes = query(service: service, account: account)
         attributes[kSecValueData as String] = Data(value.utf8)
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        attributes[kSecAttrLabel as String] = label
+        attributes[kSecAttrLabel as String] = "PurePlay – Google Drive"
         return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
     }
 

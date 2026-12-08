@@ -116,7 +116,6 @@ final class PlayerModel: ObservableObject {
     let library = LibraryModel()
     private(set) lazy var playlists = PlaylistsModel(library: library, drive: drive)
     let discord = DiscordPresence()
-    private(set) lazy var soundCloud = SoundCloudModel(library: library)
     private let engine = PlaybackEngine()
     private var timer: Timer?
     /// Loudness measurements for files in the queue, by file URL.

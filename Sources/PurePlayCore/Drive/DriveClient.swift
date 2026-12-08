@@ -164,7 +164,7 @@ public struct DriveByteReader: ByteReader {
 }
 
 /// One file download with progress, moved into place only when complete.
-final class DownloadOperation: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+private final class DownloadOperation: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private let request: URLRequest
     private let destination: URL
     private let progress: @Sendable (Double) -> Void

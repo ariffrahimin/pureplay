@@ -27,8 +27,6 @@
   &nbsp;·&nbsp;
   <a href="docs/DISCORD_SETUP.md">Discord setup</a>
   &nbsp;·&nbsp;
-  <a href="docs/SOUNDCLOUD_SETUP.md">SoundCloud setup</a>
-  &nbsp;·&nbsp;
   <a href="#build-from-source">Build from source</a>
 </p>
 
@@ -49,7 +47,6 @@
 | 🔒 **Exclusive mode** | Optional: PurePlay takes the output device for itself (hog mode) and runs it in an integer format such as 24-bit, with no other app mixed in. |
 | 🔁 **Gapless playback** | The next track is lined up about 8 seconds early and starts the instant the current one ends. Live albums and continuous mixes have no silence between tracks. |
 | ☁️ **Google Drive** | Sign in (read-only) and your Drive's music becomes a searchable library. Tracks stream on demand into an offline cache. |
-| ⬇️ **SoundCloud originals** | Paste a SoundCloud track or set link (⇧⌘D) and PurePlay saves each track's original upload into your library — when the uploader allows downloads. It's labelled with its real format, so a lossy original never passes for lossless. [Setup](docs/SOUNDCLOUD_SETUP.md). |
 | 🎮 **Discord status** | "Listening to PurePlay" on your Discord profile, with the song, artist, album cover and a progress bar, like Spotify's. |
 | 🏷️ **Tags & artwork** | Reads FLAC Vorbis comments and embedded cover art directly, and AVFoundation tags for other formats. |
 | 🔍 **Know what you hear** | Shows each track's format (`FLAC · 24-bit · 96 kHz · Stereo`) and the output device playing it. |
@@ -182,8 +179,6 @@ swift run pureplay-probe --discord <application-id> 30   # show a test "Listenin
 swift run pureplay-probe --cover "Artist" "Album"   # the album cover URL Discord would show
 swift run pureplay-probe --loudness *.flac          # EBU R128 loudness, peak and ReplayGain per file, plus album gain
 swift run pureplay-probe --formats                  # the output device's formats and what exclusive mode would pick
-swift run pureplay-probe --soundcloud-selftest      # offline checks for SoundCloud links, formats and file names
-swift run pureplay-probe --soundcloud-download <link> <folder>   # save originals (needs SOUNDCLOUD_CLIENT_ID/SECRET)
 ```
 
 </details>

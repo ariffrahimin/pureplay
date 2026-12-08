@@ -5,7 +5,6 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var model: PlayerModel
     @EnvironmentObject private var playlists: PlaylistsModel
-    @EnvironmentObject private var soundCloud: SoundCloudModel
 
     var body: some View {
         VStack(spacing: 0) {
@@ -54,10 +53,6 @@ struct ContentView: View {
                 }
                 .help("Switch the output device to each file's native sample rate (no resampling)")
             }
-        }
-        .sheet(isPresented: $soundCloud.isSheetPresented) {
-            SoundCloudDownloadSheet()
-                .environmentObject(soundCloud)
         }
         .alert(playlists.namingTitle, isPresented: $playlists.isNaming) {
             TextField("Name", text: $playlists.draftName)

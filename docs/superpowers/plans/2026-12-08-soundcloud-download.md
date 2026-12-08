@@ -1,5 +1,7 @@
 # SoundCloud Download Implementation Plan
 
+> **Withdrawn in 0.6.1.** This feature shipped in 0.6.0 and was removed in 0.6.1. SoundCloud's API terms forbid "downloading or storing of any audio content of SoundCloud", including originals an uploader made downloadable, and creating an API app requires Artist Pro. The route this design assumed was allowed isn't. Download originals with the **Download file** button on soundcloud.com instead.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Paste a SoundCloud track or set link into PurePlay and save each track's original upload (when the uploader allows downloads) into the music library, labelled with its real format.
