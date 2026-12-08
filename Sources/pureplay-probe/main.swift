@@ -31,6 +31,13 @@ if args.first == "--soundcloud-selftest" {
     exit(runSoundCloudSelfTest())
 }
 
+// Looks up a SoundCloud link with your own app credentials and shows whether each track has
+// a downloadable original.
+//   SOUNDCLOUD_CLIENT_ID=… SOUNDCLOUD_CLIENT_SECRET=… pureplay-probe --soundcloud-resolve <link>
+if args.first == "--soundcloud-resolve", args.count >= 2 {
+    exit(await runSoundCloudResolve(args[1]))
+}
+
 // Exercises the Google sign-in plumbing without an account: plays the browser's part by
 // sending the redirect to PurePlay's loopback server, then lets the token exchange fail
 // against Google with a dummy client.

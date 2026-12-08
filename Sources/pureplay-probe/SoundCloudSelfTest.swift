@@ -57,6 +57,66 @@ func runSoundCloudSelfTest() -> Int32 {
     FileManager.default.createFile(atPath: dir.appending(path: "T (2).flac").path, contents: Data())
     check("unique skips taken", DownloadNaming.uniqueURL(target).lastPathComponent == "T (3).flac")
 
+    // API response decoding
+    let trackJSON = #"{"kind":"track","id":1,"title":"T","user":{"username":"U"},"downloadable":true,"artwork_url":"https://i1.sndcdn.com/artworks-x-large.jpg","permalink_url":"https://soundcloud.com/u/t"}"#
+    if case .track(let t)? = try? SoundCloudItem.decode(Data(trackJSON.utf8)) {
+        check("track decodes", t.id == 1 && t.displayTitle == "T" && t.artistName == "U")
+        check("track downloadable", t.downloadable == true && !t.needsFullFetch)
+        check("artwork 500", t.artwork(size: "t500x500")?.absoluteString == "https://i1.sndcdn.com/artworks-x-t500x500.jpg")
+        check("permalink", t.permalinkURL?.absoluteString == "https://soundcloud.com/u/t")
+    } else {
+        check("track decodes", false)
+    }
+
+    let setJSON = #"{"kind":"playlist","title":"S","tracks":[{"id":1,"title":"T","user":{"username":"U"}},{"id":2}]}"#
+    if case .set(let title, let tracks)? = try? SoundCloudItem.decode(Data(setJSON.utf8)) {
+        check("set decodes", title == "S" && tracks.map(\.id) == [1, 2])
+        check("partial track flagged", tracks[1].needsFullFetch && tracks[1].displayTitle == "Untitled" && tracks[1].artistName == "Unknown Artist")
+        check("no artwork", tracks[0].artwork(size: "t500x500") == nil)
+    } else {
+        check("set decodes", false)
+    }
+
+    check("user page rejected", (try? SoundCloudItem.decode(Data(#"{"kind":"user","id":3}"#.utf8))) == nil)
+    check("disabled message", SoundCloudError.downloadsDisabled.errorDescription == "The uploader hasn't made this track downloadable, so there's no original file to save.")
+
     print(failures == 0 ? "All SoundCloud checks passed." : "\(failures) check(s) failed.")
     return failures == 0 ? 0 : 1
+}
+
+// MARK: - Live commands (need SOUNDCLOUD_CLIENT_ID / SOUNDCLOUD_CLIENT_SECRET)
+
+func soundCloudClientFromEnvironment() async -> SoundCloudClient {
+    let env = ProcessInfo.processInfo.environment
+    let auth = SoundCloudAuth()
+    await auth.configure(SoundCloudConfig(
+        clientID: env["SOUNDCLOUD_CLIENT_ID"] ?? "", clientSecret: env["SOUNDCLOUD_CLIENT_SECRET"] ?? ""
+    ))
+    return SoundCloudClient(auth: auth)
+}
+
+func runSoundCloudResolve(_ input: String) async -> Int32 {
+    guard let link = SoundCloudLink.normalize(input) else {
+        print(SoundCloudError.badLink.localizedDescription)
+        return 1
+    }
+    let client = await soundCloudClientFromEnvironment()
+    do {
+        let item = try await client.resolve(link)
+        if case .set(let title, let tracks) = item { print("Set: \(title) (\(tracks.count) tracks)") }
+        for track in item.tracks {
+            print("\(track.id) · \(track.artistName) – \(track.displayTitle) · downloadable=\(track.downloadable.map(String.init) ?? "?")")
+            guard track.downloadable != false else { continue }
+            do {
+                let url = try await client.originalFileURL(trackID: track.id)
+                print("    original at \(url.host() ?? "?")")
+            } catch {
+                print("    \(error.localizedDescription)")
+            }
+        }
+        return 0
+    } catch {
+        print(error.localizedDescription)
+        return 1
+    }
 }
