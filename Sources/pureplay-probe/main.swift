@@ -27,6 +27,10 @@ final class CountingReader: ByteReader, @unchecked Sendable {
     }
 }
 
+if args.first == "--soundcloud-selftest" {
+    exit(runSoundCloudSelfTest())
+}
+
 // Exercises the Google sign-in plumbing without an account: plays the browser's part by
 // sending the redirect to PurePlay's loopback server, then lets the token exchange fail
 // against Google with a dummy client.
