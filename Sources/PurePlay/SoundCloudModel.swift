@@ -21,7 +21,9 @@ final class SoundCloudModel: ObservableObject {
             }
         }
 
-        let id: Int
+        /// Unique per row: retrying a failed track adds a new row for the same track.
+        let id = UUID()
+        let trackID: Int
         let title: String
         let artist: String
         let track: SoundCloudTrack
@@ -113,9 +115,9 @@ final class SoundCloudModel: ObservableObject {
             defer { isResolving = false }
             do {
                 let tracks = try await client.resolve(url).tracks
-                var seen = Set(jobs.filter(\.state.isActive).map(\.id))
+                var seen = Set(jobs.filter(\.state.isActive).map(\.trackID))
                 for track in tracks where seen.insert(track.id).inserted {
-                    jobs.append(Job(id: track.id, title: track.displayTitle, artist: track.artistName, track: track, state: .waiting))
+                    jobs.append(Job(trackID: track.id, title: track.displayTitle, artist: track.artistName, track: track, state: .waiting))
                 }
                 if tracks.isEmpty { errorMessage = "That set has no tracks." }
                 link = ""
@@ -147,6 +149,8 @@ final class SoundCloudModel: ObservableObject {
                     state = .saved(saved)
                 } catch SoundCloudError.downloadsDisabled {
                     state = .unavailable("No original available")
+                } catch SoundCloudError.downloadLimitReached {
+                    state = .unavailable("Download limit reached")
                 } catch {
                     state = .failed(error.localizedDescription)
                 }
@@ -157,13 +161,13 @@ final class SoundCloudModel: ObservableObject {
         }
     }
 
-    private func updateProgress(_ id: Int, _ fraction: Double) {
-        guard let index = jobs.lastIndex(where: { $0.id == id }), case .downloading = jobs[index].state else { return }
+    private func updateProgress(_ id: UUID, _ fraction: Double) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }), case .downloading = jobs[index].state else { return }
         jobs[index].state = .downloading(fraction)
     }
 
-    private func update(_ id: Int, _ state: Job.State) {
-        guard let index = jobs.lastIndex(where: { $0.id == id }) else { return }
+    private func update(_ id: UUID, _ state: Job.State) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
         jobs[index].state = state
     }
 }

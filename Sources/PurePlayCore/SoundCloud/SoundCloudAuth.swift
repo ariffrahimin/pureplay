@@ -18,6 +18,7 @@ public enum SoundCloudError: LocalizedError, Equatable {
     case badLink
     case notTrackOrSet
     case downloadsDisabled
+    case downloadLimitReached
     case rateLimited
     case notFound
     case http(Int)
@@ -30,6 +31,7 @@ public enum SoundCloudError: LocalizedError, Equatable {
         case .badLink: return "That isn't a SoundCloud track or set link."
         case .notTrackOrSet: return "That link is a SoundCloud page, but not a track or a set."
         case .downloadsDisabled: return "The uploader hasn't made this track downloadable, so there's no original file to save."
+        case .downloadLimitReached: return "This track has reached the uploader's download limit, so SoundCloud won't hand out the original right now."
         case .rateLimited: return "SoundCloud is limiting requests right now. Try again in a few minutes."
         case .notFound: return "SoundCloud couldn't find that. It may be private or deleted."
         case .http(let status): return "SoundCloud answered with an error (HTTP \(status))."

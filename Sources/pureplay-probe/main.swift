@@ -28,7 +28,7 @@ final class CountingReader: ByteReader, @unchecked Sendable {
 }
 
 if args.first == "--soundcloud-selftest" {
-    exit(runSoundCloudSelfTest())
+    exit(await runSoundCloudSelfTest())
 }
 
 // Looks up a SoundCloud link with your own app credentials and shows whether each track has

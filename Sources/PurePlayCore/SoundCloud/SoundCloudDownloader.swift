@@ -9,9 +9,11 @@ public struct SavedDownload: Sendable {
     /// "FLAC · 24-bit · 48 kHz · Stereo", or "MP3 — the uploader's original is lossy".
     public let label: String
 
-    /// Lossless only for FLAC/WAV/AIFF, or an M4A that decodes as ALAC.
+    /// Lossless when the file decodes as FLAC, ALAC or PCM; if it can't be decoded, only the
+    /// FLAC/WAV/AIFF containers count.
     public static func makeLabel(format: AudioFormat, track: Track?) -> (isLossless: Bool, label: String) {
-        let isLossless = format.isLosslessContainer || (format == .m4a && track?.codec == "ALAC")
+        // The decoded codec wins over the container: a WAV can hold MP3, an AIFF-C µ-law.
+        let isLossless = track?.isLossless ?? format.isLosslessContainer
         let codec = track.map(\.codec).flatMap { $0.isEmpty ? nil : $0 } ?? format.fileExtension.uppercased()
         if isLossless {
             return (true, track?.formatDescription ?? codec)
@@ -28,12 +30,19 @@ public struct SoundCloudDownloader: Sendable {
         self.client = client
     }
 
-    /// Downloads to a temporary file first; only a complete, recognised audio file is moved
-    /// into `root`, so the library never sees a partial download.
+    /// A hidden file on the destination's own volume, so the final step is an atomic rename
+    /// and the library never sees a half-copied file. The scanner skips hidden files.
+    public static func stagingURL(root: URL) -> URL {
+        root.appending(path: "SoundCloud", directoryHint: .isDirectory).appending(path: ".partial-\(UUID().uuidString)")
+    }
+
+    /// Downloads to a hidden staging file next to the library; only a complete, recognised
+    /// audio file is renamed into place, so the library never sees a partial download.
     public func download(
         _ track: SoundCloudTrack, into root: URL, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> SavedDownload {
         if track.downloadable == false { throw SoundCloudError.downloadsDisabled }
+        if track.hasDownloadsLeft == false { throw SoundCloudError.downloadLimitReached }
         let source = try await client.originalFileURL(trackID: track.id)
         return try await save(from: source, track: track, into: root, progress: progress)
     }
@@ -44,24 +53,22 @@ public struct SoundCloudDownloader: Sendable {
     ) async throws -> SavedDownload {
         try Task.checkCancellation()
         let fm = FileManager.default
-        let temp = fm.temporaryDirectory.appending(path: "pureplay-soundcloud-\(UUID().uuidString)")
-        defer { try? fm.removeItem(at: temp) }
+        let staging = Self.stagingURL(root: root)
+        defer { try? fm.removeItem(at: staging) }
 
         let status = try await DownloadOperation(
-            request: URLRequest(url: source), destination: temp, progress: progress
+            request: URLRequest(url: source), destination: staging, progress: progress
         ).run()
         guard (200..<300).contains(status) else {
             throw status == 404 ? SoundCloudError.notFound : SoundCloudError.http(status)
         }
-        guard let format = AudioSniffer.sniff(fileAt: temp) else {
+        guard let format = AudioSniffer.sniff(fileAt: staging) else {
             throw SoundCloudError.badResponse("the download isn't an audio file")
         }
 
-        let target = DownloadNaming.uniqueURL(
-            DownloadNaming.destination(root: root, artist: track.artistName, title: track.displayTitle, format: format)
-        )
-        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try fm.moveItem(at: temp, to: target)
+        let desired = DownloadNaming.destination(root: root, artist: track.artistName, title: track.displayTitle, format: format)
+        try fm.createDirectory(at: desired.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let target = try DownloadNaming.place(staging, at: desired)
 
         await saveCover(for: track, in: target.deletingLastPathComponent())
 

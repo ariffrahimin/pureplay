@@ -12,7 +12,7 @@ private func check(_ name: String, _ ok: Bool) {
     if !ok { failures += 1 }
 }
 
-func runSoundCloudSelfTest() -> Int32 {
+func runSoundCloudSelfTest() async -> Int32 {
     // Links
     check("strip query", SoundCloudLink.normalize("https://soundcloud.com/a/b?si=x&utm_source=y")?.absoluteString == "https://soundcloud.com/a/b")
     check("mobile host", SoundCloudLink.normalize(" http://m.soundcloud.com/a/b/ ")?.absoluteString == "https://soundcloud.com/a/b")
@@ -84,6 +84,7 @@ func runSoundCloudSelfTest() -> Int32 {
     func track(_ codec: String, rate: Double = 0, bits: Int? = nil) -> Track {
         var t = Track(url: URL(fileURLWithPath: "/x.\(codec.lowercased())"))
         t.codec = codec
+        t.isLossless = ["FLAC", "ALAC", "WAV", "AIFF"].contains(codec)
         t.sampleRate = rate
         t.bitDepth = bits
         t.channels = 2
@@ -98,6 +99,39 @@ func runSoundCloudSelfTest() -> Int32 {
     let unreadable = SavedDownload.makeLabel(format: .ogg, track: nil)
     check("ogg without track", !unreadable.isLossless && unreadable.label == "OGG — the uploader's original is lossy")
     check("flac without track", SavedDownload.makeLabel(format: .flac, track: nil).label == "FLAC")
+
+    // Review fixes
+    let wavMP3 = SavedDownload.makeLabel(format: .wav, track: track("MP3", rate: 44100))
+    check("mp3 inside wav is lossy", !wavMP3.isLossless && wavMP3.label == "MP3 — the uploader's original is lossy")
+
+    let zalgo = String(repeating: "Z" + String(repeating: "\u{0336}", count: 60), count: 5)
+    check("zalgo fits filesystem", !DownloadNaming.sanitize(zalgo).isEmpty && DownloadNaming.sanitize(zalgo).utf8.count <= DownloadNaming.maxBytes)
+    let cjk = String(repeating: "音", count: 150)
+    check("cjk fits filesystem", DownloadNaming.sanitize(cjk).utf8.count <= DownloadNaming.maxBytes && DownloadNaming.sanitize(cjk).hasPrefix("音音"))
+    let flags = String(repeating: "🏳️‍🌈", count: 100)
+    check("emoji fits filesystem", DownloadNaming.sanitize(flags).utf8.count <= DownloadNaming.maxBytes)
+
+    let staging = SoundCloudDownloader.stagingURL(root: URL(fileURLWithPath: "/Volumes/Music"))
+    check("staging on destination volume", staging.path.hasPrefix("/Volumes/Music/SoundCloud/") && staging.lastPathComponent.hasPrefix(".partial-"))
+
+    let staged = dir.appending(path: ".partial-test")
+    FileManager.default.createFile(atPath: staged.path, contents: Data("x".utf8))
+    let placed = try? DownloadNaming.place(staged, at: target)
+    check("place picks free name", placed?.lastPathComponent == "T (3).flac" && !FileManager.default.fileExists(atPath: staged.path))
+
+    let capped = #"{"kind":"track","id":9,"title":"T","user":{"username":"U"},"downloadable":true,"has_downloads_left":false}"#
+    if case .track(let t)? = try? SoundCloudItem.decode(Data(capped.utf8)) {
+        check("downloads-left decodes", t.hasDownloadsLeft == false)
+        let offline = SoundCloudDownloader(client: SoundCloudClient(auth: SoundCloudAuth()))
+        do {
+            _ = try await offline.download(t, into: dir) { _ in }
+            check("limit fails fast", false)
+        } catch {
+            check("limit fails fast", (error as? SoundCloudError) == .downloadLimitReached)
+        }
+    } else {
+        check("downloads-left decodes", false)
+    }
 
     print(failures == 0 ? "All SoundCloud checks passed." : "\(failures) check(s) failed.")
     return failures == 0 ? 0 : 1
@@ -148,7 +182,13 @@ func runSoundCloudNetCheck() async -> Int32 {
     let root = fm.temporaryDirectory.appending(path: "sc-netcheck-\(UUID().uuidString)")
     try? fm.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? fm.removeItem(at: root) }
-    func leftovers() -> [String] { (fm.subpaths(atPath: root.path) ?? []) }
+    /// Files (not folders) under root: a staging folder may stay, a partial file may not.
+    func leftovers() -> [String] {
+        (fm.subpaths(atPath: root.path) ?? []).filter { path in
+            var isDir: ObjCBool = false
+            return fm.fileExists(atPath: root.appending(path: path).path, isDirectory: &isDir) && !isDir.boolValue
+        }
+    }
 
     let downloader = SoundCloudDownloader(client: await soundCloudClientFromEnvironment())
     let page = URL(string: "https://example.com/")!

@@ -110,7 +110,9 @@ struct SoundCloudJobRow: View {
                 .help(saved.url.path)
         case .unavailable(let message):
             Text(message).foregroundStyle(.secondary).font(.callout)
-                .help(SoundCloudError.downloadsDisabled.localizedDescription)
+                .help(message == "Download limit reached"
+                    ? SoundCloudError.downloadLimitReached.localizedDescription
+                    : SoundCloudError.downloadsDisabled.localizedDescription)
         case .failed(let message):
             Text(message).foregroundStyle(.red).font(.callout).lineLimit(2)
         }

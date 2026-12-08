@@ -11,11 +11,14 @@ public struct SoundCloudTrack: Decodable, Sendable, Identifiable, Hashable {
     public let downloadable: Bool?
     public let artworkURL: URL?
     public let permalinkURL: URL?
+    /// False when a free uploader's download limit for this track is used up.
+    public let hasDownloadsLeft: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id, title, user, downloadable
         case artworkURL = "artwork_url"
         case permalinkURL = "permalink_url"
+        case hasDownloadsLeft = "has_downloads_left"
     }
 
     /// Long sets come back with some tracks as just an id; those are fetched in full.
@@ -123,7 +126,8 @@ public struct SoundCloudClient: Sendable {
     /// Authorization header).
     public func originalFileURL(trackID: Int) async throws -> URL {
         let url = Self.base.appending(path: "tracks/\(trackID)/download")
-        let (data, response) = try await authorized(url, retryStatus: 401)
+        // A 401 here means "not downloadable", not a stale token: don't spend a token refresh on it.
+        let (data, response) = try await authorized(url, retryStatus: nil)
         switch response.statusCode {
         case 300..<400:
             guard let location = response.value(forHTTPHeaderField: "Location"),
@@ -178,9 +182,9 @@ public struct SoundCloudClient: Sendable {
         throw SoundCloudError.badResponse("too many redirects")
     }
 
-    /// One request with `Authorization: OAuth <token>`, not following redirects. A 401 gets
-    /// one retry with a fresh token.
-    private func authorized(_ url: URL, retryStatus: Int) async throws -> (Data, HTTPURLResponse) {
+    /// One request with `Authorization: OAuth <token>`, not following redirects. A response
+    /// with `retryStatus` (normally 401) gets one retry with a fresh token.
+    private func authorized(_ url: URL, retryStatus: Int?) async throws -> (Data, HTTPURLResponse) {
         for attempt in 0..<2 {
             let token = try await auth.accessToken(forceRefresh: attempt > 0)
             var request = URLRequest(url: url)

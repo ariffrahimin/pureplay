@@ -33,6 +33,7 @@ The only lossless audio on SoundCloud is the **original upload**. It's available
    - **✓ FLAC · 24-bit · 48 kHz · Stereo**: saved, lossless.
    - **✓ MP3 — the uploader's original is lossy**: saved, but the original itself isn't lossless.
    - **No original available**: the uploader hasn't enabled downloads.
+   - **Download limit reached**: downloads are on, but the uploader's free download limit for the track is used up.
 
 Files are saved as `<Download folder>/SoundCloud/<Artist>/<Title>.<ext>`, with the track's artwork as `cover.jpg` in the same folder. If the folder is in your library, the files appear in the album grid by themselves. PurePlay never overwrites a file. A second copy is saved as `Title (2).flac`.
 
